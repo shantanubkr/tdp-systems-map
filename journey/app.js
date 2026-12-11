@@ -436,9 +436,6 @@
     world.querySelectorAll(".today-only-today").forEach((el) => {
       el.style.visibility = hideTodayUi ? "hidden" : "visible";
     });
-    world.querySelectorAll(".today-only-fs").forEach((el) => {
-      el.style.visibility = hideTodayUi || step.id === "compare" || step.id === "overview" ? "visible" : "visible";
-    });
     world.querySelectorAll(".fs-panel, .path-branch, .after-heading, .branch-label, .branch-node").forEach((el) => {
       const showFs = mode === "firstStep" || step.id === "compare" || step.id === "overview";
       el.style.opacity = showFs ? "1" : "0.22";
