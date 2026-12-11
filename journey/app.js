@@ -161,8 +161,8 @@
 
     s += D.interventions
       .map((x, i) => {
-        const top = 330 + i * 120;
-        return `<div class="intervention-card is-hidden" data-int="${x.id}" style="left:${BRANCH_X[1] - 160}px;top:${top}px"><strong>${esc(x.label)}</strong></div>`;
+        const top = 200 + i * 118;
+        return `<div class="intervention-card is-hidden" data-int="${x.id}" style="left:360px;top:${top}px"><strong>${esc(x.label)}</strong></div>`;
       })
       .join("");
 
