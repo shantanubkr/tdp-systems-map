@@ -272,11 +272,11 @@
       w: STAGE_X[7] + 280 - (PANEL_INSET + LANE_RAIL_W),
       h: FS_TOP + FS_H - TODAY_TOP - PANEL_INSET - capBottom,
     };
-    const fsWide = {
+    const fsOnly = {
       x: 12,
-      y: FS_TOP + PANEL_INSET - 4,
+      y: FS_TOP + PANEL_INSET,
       w: BRANCH_X[4] + 240,
-      h: FS_H - PANEL_INSET * 2 - 20,
+      h: FS_H - PANEL_INSET * 2,
     };
     switch (step.id) {
       case "overview":
@@ -295,7 +295,7 @@
         };
       case "fs-intro":
       case "fs-window":
-        return { box: fsWide, pad: 40, ms: 860, solo: false };
+        return { box: fsOnly, pad: 36, ms: 860, solo: false };
       case "fs-settle":
         return {
           box: { x: BRANCH_X[2] - 360, y: FS_TOP - 8, w: 880, h: FS_H + 16 },
@@ -412,8 +412,12 @@
       card.classList.toggle("quote-show", focus >= 0 && st === focus);
     });
 
+    const hideTodayUi = step.track === "firstStep" && step.id !== "compare";
     world.querySelectorAll(".today-panel, .path-today, .before-heading").forEach((el) => {
-      el.style.opacity = mode === "firstStep" && step.id !== "compare" ? "0.35" : "1";
+      el.style.opacity = hideTodayUi ? "0" : "1";
+    });
+    world.querySelectorAll('.lane-persona[data-row="today"], .stage-col, #sticky-0, #sticky-1').forEach((el) => {
+      el.style.visibility = hideTodayUi ? "hidden" : "visible";
     });
     world.querySelectorAll(".fs-panel, .path-branch, .after-heading, .branch-label, .branch-node").forEach((el) => {
       const showFs = mode === "firstStep" || step.id === "compare" || step.id === "overview";
