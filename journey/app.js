@@ -19,8 +19,8 @@
 
   const PANEL_INSET = 40;
   const LANE_RAIL_W = 248;
-  const FR_AMP = 1.85;
-  const FR_BULGE = 22;
+  const FR_BULGE_TODAY = 36;
+  const FR_BULGE_AFTER = 16;
   const FR_PAD = 20;
   const CARD_H = 76;
   const INT_NODE = [0, 1, 2, 3];
@@ -65,53 +65,19 @@
   const TODAY = panelLayout(TODAY_TOP, TODAY_H, 0);
   const FS = panelLayout(FS_TOP, FS_H, CARD_H + 16);
 
-  function stretch(v) {
-    const t = Math.max(0, Math.min(1, v));
-    return Math.max(0, Math.min(1, 0.5 + (t - 0.5) * FR_AMP));
+  function valueToY(band, v) {
+    const vv = Math.max(0, Math.min(1, v));
+    const inner = band.bottom - band.top - 2 * FR_PAD;
+    return band.top + FR_PAD + (1 - vv) * inner;
   }
 
-  function frY(band, v) {
-    return band.bottom - stretch(v) * (band.bottom - band.top);
-  }
-
-  function fitBandY(pts, band) {
-    let minY = Infinity;
-    let maxY = -Infinity;
-    pts.forEach((p) => {
-      minY = Math.min(minY, p.y);
-      maxY = Math.max(maxY, p.y);
-    });
+  function clampBandY(y, band) {
     const lo = band.top + FR_PAD;
     const hi = band.bottom - FR_PAD;
-    const span = maxY - minY || 1;
-    return pts.map((p) => ({
-      x: p.x,
-      y: hi - ((p.y - minY) / span) * (hi - lo),
-    }));
+    return Math.max(lo, Math.min(hi, y));
   }
 
-  function todayPts(which) {
-    const band = which === "c" ? TODAY.cBand : TODAY.aBand;
-    const vals = which === "c" ? D.complainant.frustrationToday : D.accused.frustrationToday;
-    return fitBandY(
-      pointy(vals.map((v, i) => ({ x: STAGE_X[i], y: frY(band, v) }))),
-      band
-    );
-  }
-
-  function fsPts(which) {
-    const band = which === "c" ? FS.cBand : FS.aBand;
-    const vals =
-      which === "c" ? D.complainant.frustrationFirstStep : D.accused.frustrationFirstStep;
-    const raw = [];
-    for (let j = 0; j < BRANCH_X.length; j++) {
-      const vi = 3 + j;
-      if (vi < vals.length) raw.push({ x: BRANCH_X[j], y: frY(band, vals[vi]) });
-    }
-    return fitBandY(pointy(raw), band);
-  }
-
-  function pointy(pts) {
+  function pointy(pts, band, bulge) {
     if (pts.length < 2) return pts;
     const out = [pts[0]];
     for (let i = 0; i < pts.length - 1; i++) {
@@ -122,12 +88,31 @@
         continue;
       }
       const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
+      const chordY = a.y + (b.y - a.y) * 0.5;
       const sign = i % 2 === 0 ? 1 : -1;
-      out.push({ x: mx, y: my + sign * FR_BULGE });
+      out.push({ x: mx, y: clampBandY(chordY + sign * bulge, band) });
       out.push(b);
     }
     return out;
+  }
+
+  function lanePts(vals, xs, band, bulge) {
+    const base = vals.map((v, i) => ({ x: xs[i], y: valueToY(band, vals[i]) }));
+    return pointy(base, band, bulge);
+  }
+
+  function todayPts(which) {
+    const band = which === "c" ? TODAY.cBand : TODAY.aBand;
+    const vals = which === "c" ? D.complainant.frustrationToday : D.accused.frustrationToday;
+    return lanePts(vals, STAGE_X, band, FR_BULGE_TODAY);
+  }
+
+  function fsPts(which) {
+    const band = which === "c" ? FS.cBand : FS.aBand;
+    const vals =
+      which === "c" ? D.complainant.frustrationFirstStep : D.accused.frustrationFirstStep;
+    const branchVals = BRANCH_X.map((_, j) => vals[3 + j]);
+    return lanePts(branchVals, BRANCH_X, band, FR_BULGE_AFTER);
   }
 
   function frLayer(pts, track, which, stroke, sw) {
@@ -143,7 +128,9 @@
     const d = pts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
     const dFill = `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
     const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(" ");
-    const poly = `<polyline class="${cls} today-only-${track}" data-track="${track}" data-which="${which}" points="${pointsAttr}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" filter="url(#ink-rough)"/>`;
+    const join = track === "today" ? "miter" : "round";
+    const cap = track === "today" ? "square" : "round";
+    const poly = `<polyline class="${cls} today-only-${track}" data-track="${track}" data-which="${which}" points="${pointsAttr}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-linejoin="${join}" filter="url(#ink-rough)"/>`;
     return { dFill, poly };
   }
 
@@ -191,7 +178,7 @@
     s += `<path class="fr-fill fill-fc today-only-fs" d="${cF.dFill}" fill="url(#hatch)" opacity="0.4"/>${cF.poly}`;
     s += `<path class="fr-fill fill-fa today-only-fs" d="${aF.dFill}" fill="url(#hatch)" opacity="0.4"/>${aF.poly}`;
 
-    const arrowY = TODAY.pathY + 8;
+    const arrowY = TODAY.pathY;
     for (let i = 0; i < STAGE_N - 1; i++) {
       s += `<line class="path-today today-only-today" x1="${STAGE_X[i] + 28}" y1="${arrowY}" x2="${STAGE_X[i + 1] - 28}" y2="${arrowY}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
     }

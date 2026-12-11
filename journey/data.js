@@ -56,7 +56,7 @@ window.JOURNEY_DATA = {
     /** Illustrative frustration, Today track (8 steps). */
     frustrationToday: [0.78, 0.9, 0.26, 0.88, 1.0, 0.93, 0.97, 0.95],
     /** Illustrative frustration, With First Step (through branch). */
-    frustrationFirstStep: [0.78, 0.9, 0.26, 0.38, 0.3, 0.22, 0.2],
+    frustrationFirstStep: [0.78, 0.9, 0.26, 0.38, 0.3, 0.22, 0.2, 0.16],
     quotes: [
       { kind: "interview", text: "Quote from interview" },
       { kind: "interview", text: "Quote from interview" },
@@ -73,7 +73,7 @@ window.JOURNEY_DATA = {
     image: "assets/uncertain_accused.png",
     allies: [{ label: "Their advocate" }, { label: "Family or friends" }],
     frustrationToday: [0.15, 0.92, 0.5, 0.86, 0.4, 0.78, 0.85, 0.82],
-    frustrationFirstStep: [0.15, 0.92, 0.5, 0.42, 0.34, 0.26, 0.22],
+    frustrationFirstStep: [0.15, 0.92, 0.5, 0.42, 0.34, 0.26, 0.22, 0.18],
     quotes: [
       { kind: "interview", text: "Quote from interview" },
       { kind: "interview", text: "Quote from interview" },
