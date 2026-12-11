@@ -74,12 +74,12 @@ body::after {
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .world-wrap.dragging {
-  transition: none;
+  cursor: grabbing;
 }
+
 
 .map {
   position: relative;
