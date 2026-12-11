@@ -66,20 +66,18 @@
       .replace(/"/g, "&quot;");
   }
 
-  function frustrationPath(key, maxSeg) {
+  function frustrationPath(key) {
     const pts = lanePts(key);
-    const n = Math.min(maxSeg, pts.length - 1);
+    const vals = key === "c" ? D.complainant.frustration : D.accused.frustration;
     let segs = "";
-    for (let i = 0; i < n; i++) {
-      const v0 = i === 0 ? V0[key] : (key === "c" ? D.complainant.frustration : D.accused.frustration)[i - 1];
-      const v1 =
-        i === 0
-          ? (key === "c" ? D.complainant.frustration : D.accused.frustration)[0]
-          : (key === "c" ? D.complainant.frustration : D.accused.frustration)[i];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const v0 = i === 0 ? V0[key] : vals[i - 1];
+      const v1 = i === 0 ? vals[0] : vals[i];
       const col = ramp((v0 + v1) / 2);
+      const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
       segs += `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[i + 1][0]}" y2="${
         pts[i + 1][1]
-      }" stroke="${col}" stroke-width="10" stroke-linecap="round" class="fr-seg"/>`;
+      }" stroke="${col}" stroke-width="10" stroke-linecap="round" class="fr-seg fr-${key}" data-idx="${i}" data-len="${len}" stroke-dasharray="0 ${len}"/>`;
     }
     const slot = `<path d="M ${pts
       .map((p) => p.join(" "))
@@ -133,8 +131,7 @@
     </g>`;
   }
 
-  function buildMap(maxFrSeg) {
-    const frMax = maxFrSeg ?? 6;
+  function buildMap() {
     let s = `<svg class="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}">`;
 
     s += `<defs>
@@ -238,8 +235,8 @@
       ny += 26;
     });
 
-    s += frustrationPath("c", frMax);
-    s += frustrationPath("a", frMax);
+    s += frustrationPath("c");
+    s += frustrationPath("a");
 
     D.complainant.actions.forEach((act, i) => {
       s += `<text x="${XS[i]}" y="${ZC.b + 36}" text-anchor="middle" font-size="11">${esc(
@@ -297,84 +294,121 @@
     finale: { x: 0, y: 0, w: MAP_W, h: MAP_H },
   };
 
-  function cameraForStep(step) {
-    const id = step.id;
-    if (id === "overview") return CAM.overview;
-    if (id === "zoom") return CAM.zoom;
-    if (id === "personas") return CAM.personas;
-    if (id === "first-step") return CAM.firstStep;
-    if (id === "finale") return CAM.finale;
-    if (step.stage != null) return CAM.stage(step.stage);
-    return CAM.overview;
+  function frRevealForStep(step) {
+    if (step.id === "overview") return 0.4;
+    if (step.id === "zoom") return 1.1;
+    if (step.id === "personas") return 1.3;
+    if (step.id === "finale") return 6;
+    if (step.id === "first-step") return 3.6;
+    if (step.stage != null) return step.stage + 1.85;
+    return 6;
   }
 
-  function frSegForStep(step) {
-    if (step.id === "overview" || step.id === "zoom" || step.id === "personas") return 1;
-    if (step.id === "finale") return 6;
-    if (step.stage != null) return step.stage + 2;
-    if (step.id === "first-step") return 4;
-    return 6;
+  function tourShot(step) {
+    if (step.id === "overview") {
+      return { box: CAM.overview, pad: 32, ms: 860, solo: false };
+    }
+    if (step.id === "zoom") {
+      return { box: { x: 200, y: 0, w: 2520, h: MAP_H }, pad: 48, ms: 860, solo: false };
+    }
+    if (step.id === "personas") {
+      return { box: CAM.personas, pad: 52, ms: 860, solo: false };
+    }
+    if (step.id === "first-step") {
+      return {
+        box: { x: XS[1] - 80, y: 40, w: 1320, h: 900 },
+        pad: 44,
+        ms: 900,
+        solo: true,
+      };
+    }
+    if (step.id === "finale") {
+      return { box: CAM.overview, pad: 28, ms: 960, solo: false };
+    }
+    if (step.stage != null) {
+      return {
+        box: CAM.stage(step.stage),
+        pad: 48,
+        ms: step.stage === 0 ? 860 : 760,
+        solo: true,
+      };
+    }
+    return { box: CAM.overview, pad: 40, ms: 860, solo: false };
   }
 
   const viewport = document.getElementById("viewport");
   const worldWrap = document.getElementById("world-wrap");
+  worldWrap.style.width = `${MAP_W}px`;
+  worldWrap.style.height = `${MAP_H}px`;
+
+  const camera = window.JourneyCamera(
+    viewport,
+    worldWrap,
+    { w: MAP_W, h: MAP_H },
+    { left: 12, top: 12, right: 12, bottom: 12 }
+  );
+
   let stepIndex = 0;
   let freeExplore = false;
-  let cam = { x: 0, y: 0, sc: 1, ex: 0, ey: 0 };
+  let frReveal = 0;
   let drag = null;
 
-  function renderMap(seg) {
-    worldWrap.innerHTML = `<div class="map-root">${buildMap(seg)}</div>`;
+  function applyFrReveal(value) {
+    frReveal = value;
+    worldWrap.querySelectorAll(".fr-seg").forEach((el) => {
+      const idx = +el.dataset.idx;
+      const len = +el.dataset.len;
+      const vis = Math.min(1, Math.max(0, value - idx));
+      el.setAttribute("stroke-dasharray", `${len * vis} ${len}`);
+    });
+  }
+
+  function renderMap() {
+    worldWrap.innerHTML = buildMap();
     worldWrap.querySelectorAll(".node").forEach((n) => {
       n.addEventListener("click", (e) => {
         e.stopPropagation();
         focusStage(+n.dataset.stage);
       });
     });
+    applyFrReveal(frReveal);
   }
 
-  function paint() {
-    worldWrap.style.transform = `translate(${cam.x + cam.ex}px, ${cam.y + cam.ey}px) scale(${cam.sc})`;
-  }
-
-  function flyRect(rect, pad) {
-    const vw = viewport.clientWidth;
-    const vh = viewport.clientHeight;
-    const p = pad ?? 48;
-    const sc = Math.min((vw - p * 2) / rect.w, (vh - p * 2) / rect.h, 1.25);
-    cam = {
-      sc,
-      x: (vw - rect.w * sc) / 2 - rect.x * sc,
-      y: (vh - rect.h * sc) / 2 - rect.y * sc,
-      ex: 0,
-      ey: 0,
-    };
-    paint();
-  }
-
-  function goStep(i, userNav) {
-    stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
-    if (userNav) freeExplore = false;
-    const step = D.presentation[stepIndex];
-    renderMap(frSegForStep(step));
-    flyRect(cameraForStep(step), step.id === "finale" ? 36 : 52);
+  function highlightStepUi(step) {
     document.getElementById("step-title").textContent = step.title;
     document.getElementById("step-hint").textContent = step.hint || "";
     document.getElementById("progress").textContent = `${stepIndex + 1} / ${D.presentation.length}`;
     document.getElementById("btn-back").disabled = stepIndex === 0;
-    document.getElementById("btn-next").disabled = stepIndex === D.presentation.length - 1;
+    document.getElementById("btn-next").disabled =
+      stepIndex === D.presentation.length - 1;
     document.getElementById("free-tag").classList.toggle("show", freeExplore);
     worldWrap.querySelector(".first-step-mark")?.classList.toggle(
       "pulse",
       !!step.highlightFirstStep
     );
-    if (step.stage != null || step.highlightFirstStep) {
-      const st = step.stage ?? 2;
-      worldWrap.querySelectorAll(".stage-dot").forEach((c, j) => {
-        c.setAttribute("stroke-width", j === st ? "4" : "2.5");
-        c.setAttribute("stroke", j === st ? INK : STROKE);
-      });
-    }
+    const st =
+      step.stage ?? (step.highlightFirstStep ? 2 : -1);
+    worldWrap.querySelectorAll(".stage-dot").forEach((c, j) => {
+      const on = st >= 0 && j === st;
+      c.setAttribute("stroke-width", on ? "4" : "2.5");
+      c.setAttribute("stroke", on ? INK : STROKE);
+    });
+  }
+
+  function goStep(i, userNav) {
+    stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
+    if (userNav) freeExplore = false;
+    camera.stop();
+    const step = D.presentation[stepIndex];
+    const shot = tourShot(step);
+    const frFrom = frReveal;
+    const frTo = frRevealForStep(step);
+    const { box, pad, ms, solo } = shot;
+    camera.flyToBox(box, pad, ms, solo, (e) => {
+      applyFrReveal(frFrom + (frTo - frFrom) * e);
+    });
+    applyFrReveal(frFrom);
+    highlightStepUi(step);
   }
 
   function focusStage(stage) {
@@ -404,8 +438,20 @@
     "wheel",
     (e) => {
       e.preventDefault();
-      cam.sc = Math.min(1.4, Math.max(0.2, cam.sc * (e.deltaY > 0 ? 0.94 : 1.06)));
-      paint();
+      camera.stop();
+      const r = viewport.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      const a = camera.getState();
+      const zoom = Math.exp(
+        -Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1))) * 0.002
+      );
+      const k = Math.max(0.04, Math.min(1.35, a.k * zoom));
+      camera.setState({
+        k,
+        x: mx - (mx - a.x) * (k / a.k),
+        y: my - (my - a.y) * (k / a.k),
+      });
       freeExplore = true;
       document.getElementById("free-tag").classList.add("show");
     },
@@ -413,16 +459,21 @@
   );
 
   viewport.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, ex: cam.ex, ey: cam.ey };
+    if (e.button !== 0 || e.target.closest(".node")) return;
+    camera.stop();
+    const a = camera.getState();
+    drag = { x: e.clientX, y: e.clientY, tx: a.x, ty: a.y };
     worldWrap.classList.add("dragging");
     viewport.setPointerCapture(e.pointerId);
   });
   viewport.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    cam.ex = drag.ex + (e.clientX - drag.x);
-    cam.ey = drag.ey + (e.clientY - drag.y);
-    paint();
+    const a = camera.getState();
+    camera.setState({
+      ...a,
+      x: drag.tx + (e.clientX - drag.x),
+      y: drag.ty + (e.clientY - drag.y),
+    });
   });
   function endDrag(e) {
     if (!drag) return;
@@ -434,7 +485,10 @@
   }
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
-  window.addEventListener("resize", () => flyRect(cameraForStep(D.presentation[stepIndex])));
+  window.addEventListener("resize", () => camera.resize());
 
-  goStep(0, false);
+  renderMap();
+  camera.flyToBox(tourShot(D.presentation[0]).box, 32, 0, false);
+  applyFrReveal(0);
+  highlightStepUi(D.presentation[0]);
 })();
