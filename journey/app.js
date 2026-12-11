@@ -1,21 +1,35 @@
 (function () {
   const D = window.JOURNEY_DATA;
-  const INK = "#75080e";
   const STROKE = "#470008";
+  const INK = "#75080e";
+  const MUTE = "#5b5e29";
 
-  const SCENE_W = 1080;
-  const SCENE_H = 780;
-  const GAP = 64;
+  const MAP_W = 3280;
+  const MAP_H = 1040;
+  const XS = [300, 820, 1340, 1860, 2380];
+  const X_LATE = [2720, 2940, 3160];
+  const Y_PATH = 520;
+  const Y_TL = 72;
+  const ZC = { t: 250, b: 370 };
+  const ZA = { t: 710, b: 830 };
+  const TOK_X = 148;
+
+  const V0 = {
+    c: D.frustrationLine.complainantStart,
+    a: D.frustrationLine.accusedStart,
+  };
+  const VEND = D.frustrationLine.endLevel;
+  const END_X = XS[4] + 200;
 
   function ramp(v) {
     const t = Math.max(0, Math.min(1, v));
-    if (t < 0.25) return lerpC("#d4d6b0", "#efe3a8", t / 0.25);
-    if (t < 0.5) return lerpC("#efe3a8", "#f3d5b0", (t - 0.25) / 0.25);
-    if (t < 0.75) return lerpC("#f3d5b0", "#e8c8c4", (t - 0.5) / 0.25);
-    return lerpC("#e8c8c4", "#75080e", (t - 0.75) / 0.25);
+    if (t < 0.25) return mix("#d4d6b0", "#efe3a8", t / 0.25);
+    if (t < 0.5) return mix("#efe3a8", "#f3d5b0", (t - 0.25) / 0.25);
+    if (t < 0.75) return mix("#f3d5b0", "#e8c8c4", (t - 0.5) / 0.25);
+    return mix("#e8c8c4", "#75080e", (t - 0.75) / 0.25);
   }
 
-  function lerpC(a, b, u) {
+  function mix(a, b, u) {
     const pa = hex(a),
       pb = hex(b);
     return `rgb(${[0, 1, 2]
@@ -32,34 +46,17 @@
     ];
   }
 
-  const PROPS = {
-    cheque: `<svg width="100" height="64" viewBox="0 0 100 64" fill="none" stroke="${STROKE}" stroke-width="2"><rect x="4" y="6" width="92" height="52" rx="3" fill="#fef0d5"/><text x="50" y="38" text-anchor="middle" font-size="11" fill="${INK}" font-family="Inter,sans-serif" stroke="none">Returned</text></svg>`,
-    memo: `<svg width="72" height="90" viewBox="0 0 72 90" fill="none" stroke="${STROKE}" stroke-width="1.8"><rect x="6" y="4" width="60" height="82" rx="2" fill="#fff8ee"/><line x1="14" y1="20" x2="58" y2="20"/><line x1="14" y1="32" x2="58" y2="32"/><text x="36" y="58" text-anchor="middle" font-size="8" fill="${INK}" stroke="none">Bank memo</text></svg>`,
-    envelope: `<svg width="88" height="60" viewBox="0 0 88 60" fill="none" stroke="${STROKE}" stroke-width="2"><rect x="4" y="10" width="80" height="44" rx="3" fill="#fef0d5"/><path d="M4 14 L44 38 L84 14"/></svg>`,
-    receipt: `<svg width="64" height="80" viewBox="0 0 64 80" fill="none" stroke="${STROKE}" stroke-width="1.6"><rect x="8" y="4" width="48" height="72" rx="2" fill="#fff"/><text x="32" y="44" text-anchor="middle" font-size="7" fill="${INK}" stroke="none">Speed post</text></svg>`,
-    pack: `<svg width="80" height="64" viewBox="0 0 80 64" fill="none" stroke="${STROKE}" stroke-width="2"><path d="M8 8 H72 V56 H8 Z" fill="#d4d6b0"/><path d="M8 8 L40 24 L72 8"/><text x="40" y="44" text-anchor="middle" font-size="9" fill="${INK}" stroke="none">First Step</text></svg>`,
-    stamp: `<svg width="56" height="64" viewBox="0 0 56 64" fill="none" stroke="${STROKE}" stroke-width="1.8" stroke-dasharray="4 3"><rect x="4" y="4" width="48" height="56" rx="4" fill="#f3d5b0"/><circle cx="28" cy="28" r="12"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="${INK}" stroke="none">₹</text></svg>`,
-    summons: `<svg width="70" height="88" viewBox="0 0 70 88" fill="none" stroke="${STROKE}" stroke-width="2"><rect x="6" y="4" width="58" height="80" rx="2" fill="#fef0d5"/><circle cx="52" cy="68" r="10" stroke="${INK}"/><text x="52" y="72" text-anchor="middle" font-size="6" fill="${INK}" stroke="none">seal</text></svg>`,
-    slip: `<svg width="60" height="48" viewBox="0 0 60 48" fill="none" stroke="${STROKE}" stroke-width="1.8"><path d="M4 10 L52 6 L56 42 L8 46 Z" fill="#e8c8c4"/><text x="30" y="28" text-anchor="middle" font-size="7" fill="${INK}" stroke="none">Not found</text></svg>`,
-  };
+  function yLane(zone, v) {
+    return zone.b - v * (zone.b - zone.t);
+  }
 
-  const CHIP_ICONS = {
-    advocate: '<path d="M8 2V13M4.5 13H11.5M3 4.5H13M3 4.5L1.6 9H4.4Z"/>',
-    bank: '<path d="M2 6.5L8 3L14 6.5M4.5 8V11.5M8 8V11.5M11.5 8V11.5M2.5 13.5H13.5"/>',
-    notary: '<path d="M6.6 2.5H9.4V6.5H6.6M4.5 6.5H11.5V10H4.5M3 12.5H13"/>',
-    family: '<circle cx="5" cy="5" r="2"/><circle cx="11" cy="5" r="2"/><circle cx="8" cy="9" r="1.5"/><path d="M2 14c0-2 2-3 6-3s6 1 6 3"/>',
-    postman: '<rect x="2" y="4" width="12" height="8" rx="1"/><path d="M2 5 L8 9 L14 5"/>',
-    staff: '<rect x="4" y="3" width="8" height="10" rx="1"/><path d="M6 2 H10 V4 H6"/>',
-    magistrate: '<path d="M4 7 L7 4 L10 7 L7 10Z"/><path d="M9 8 L13 12"/>',
-    police: '<path d="M8 2 L13 4 V9 C13 11 11 13 8 14 C5 13 3 11 3 9 V4 Z"/>',
-    mediator: '<circle cx="6" cy="8" r="3.5"/><circle cx="10" cy="8" r="3.5"/>',
-  };
-
-  function chip(name, label, tone) {
-    const path = CHIP_ICONS[name] || CHIP_ICONS.staff;
-    return `<span class="chip ${tone || ""}"><svg viewBox="0 0 16 16" fill="none" stroke="${STROKE}" stroke-width="1.2">${path}</svg>${esc(
-      label
-    )}</span>`;
+  function lanePts(key) {
+    const zone = key === "c" ? ZC : ZA;
+    const vals = key === "c" ? D.complainant.frustration : D.accused.frustration;
+    const pts = [[TOK_X, yLane(zone, V0[key])]];
+    vals.forEach((v, i) => pts.push([XS[i], yLane(zone, v)]));
+    pts.push([END_X, yLane(zone, VEND)]);
+    return pts;
   }
 
   function esc(s) {
@@ -69,346 +66,329 @@
       .replace(/"/g, "&quot;");
   }
 
-  function frustrationSVG(values, upto, width) {
-    const pad = 8;
-    const w = width || 480;
-    const h = 72;
-    const n = values.length;
-    const pts = values.map((v, i) => {
-      const x = pad + (i / Math.max(1, n - 1)) * (w - pad * 2);
-      const y = h - pad - v * (h - pad * 2);
-      return [x, y, v];
-    });
-    let path = `M ${pts[0][0]} ${pts[0][1]}`;
-    const drawN = Math.min(upto + 1, pts.length);
-    for (let i = 1; i < drawN; i++) path += ` L ${pts[i][0]} ${pts[i][1]}`;
+  function frustrationPath(key, maxSeg) {
+    const pts = lanePts(key);
+    const n = Math.min(maxSeg, pts.length - 1);
     let segs = "";
-    for (let i = 0; i < drawN - 1; i++) {
+    for (let i = 0; i < n; i++) {
+      const v0 = i === 0 ? V0[key] : (key === "c" ? D.complainant.frustration : D.accused.frustration)[i - 1];
+      const v1 =
+        i === 0
+          ? (key === "c" ? D.complainant.frustration : D.accused.frustration)[0]
+          : (key === "c" ? D.complainant.frustration : D.accused.frustration)[i];
+      const col = ramp((v0 + v1) / 2);
       segs += `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[i + 1][0]}" y2="${
         pts[i + 1][1]
-      }" stroke="${ramp((pts[i][2] + pts[i + 1][2]) / 2)}" stroke-width="8" stroke-linecap="round"/>`;
+      }" stroke="${col}" stroke-width="10" stroke-linecap="round" class="fr-seg"/>`;
     }
-    let dots = "";
-    for (let i = 0; i < drawN; i++) {
-      dots += `<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="5" fill="${ramp(
-        pts[i][2]
-      )}" stroke="${STROKE}" stroke-width="1.5"/>`;
-    }
-    return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${segs}${dots}</svg>`;
+    const slot = `<path d="M ${pts
+      .map((p) => p.join(" "))
+      .join(" L ")}" fill="none" stroke="${STROKE}" stroke-width="9" opacity="0.2"/>`;
+    return slot + segs;
   }
 
-  function paperNotes(cQ, aQ, stage) {
-    const cq = D.complainant.quotes[stage];
-    const aq = D.accused.quotes[stage];
-    const cClass = cq.kind === "first-step" ? "first-step" : "";
-    const aClass = aq.kind === "first-step" ? "first-step alt" : "alt";
-    const cTag = cq.kind === "first-step" ? "With First Step" : "Complainant";
-    const aTag = aq.kind === "first-step" ? "With First Step" : "Accused";
-    return `<div class="paper-notes">
-      <div class="paper-note ${cClass}"><span class="tag">${cTag}</span>${esc(
-      cq.text
-    )}</div>
-      <div class="paper-note ${aClass}"><span class="tag">${aTag}</span>${esc(aq.text)}</div>
-    </div>`;
-  }
-
-  function timelineHTML(zoomOnly) {
-    let html = "";
-    if (zoomOnly) {
-      html += `<p class="tl-bracket">The part we zoom into</p>`;
-    }
-    html += '<div class="timeline-row">';
-    D.timeline.forEach((label, i) => {
-      const filled = i < 5;
-      const later = i >= 5;
-      const dim = zoomOnly && later ? " later" : "";
-      html += `<div class="tl-step"><div class="tl-dot ${
-        filled ? "filled" : ""
-      }${dim}"></div>${esc(label)}</div>`;
+  function sticky(x, y, w, lines, rot) {
+    const h = 16 + lines.length * 14;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    let t = "";
+    lines.forEach((ln, i) => {
+      t += `<text x="${cx}" y="${y + 18 + i * 14}" text-anchor="middle" font-size="11" font-weight="600">${esc(
+        ln
+      )}</text>`;
     });
-    html += "</div>";
-    if (!zoomOnly) {
-      html += `<p class="tl-bracket">${esc(D.firstStep.label)} — between “15 days to pay” and “Complaint filed”</p>`;
+    return `<g transform="rotate(${rot} ${cx} ${cy})" class="sticky">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#efe3a8" stroke="${STROKE}" stroke-width="1.2" rx="2"/>
+      ${t}
+    </g>`;
+  }
+
+  function quoteCard(x, y, w, h, q, who) {
+    const dash = q.kind === "first-step" ? ' stroke-dasharray="5 3"' : "";
+    return `<g class="quote" data-stage="">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fef0d5" stroke="${STROKE}" stroke-width="1.2" rx="6"${dash}/>
+      <text x="${x + 10}" y="${y + 16}" class="label-sm" font-size="10" font-weight="700" fill="${MUTE}">${esc(
+      who
+    )}</text>
+      <text x="${x + 10}" y="${y + 36}" font-size="12" font-style="italic" fill="${MUTE}">${esc(
+      q.text
+    )}</text>
+    </g>`;
+  }
+
+  function illoSlot(i) {
+    const x = XS[i] - 60;
+    const y = Y_PATH - 118;
+    const slot = D.stageIllustrations[i];
+    const w = 120;
+    const h = 88;
+    if (slot.image) {
+      return `<image class="illo ink-illu" href="${esc(slot.image)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
     }
-    return html;
+    return `<g class="illo-slot" data-stage="${i}">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${INK}" stroke-width="1.4" stroke-dasharray="7 5" rx="8" opacity="0.75"/>
+      <text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" font-size="10" fill="${MUTE}">${esc(
+      slot.label || "Illustration"
+    )}</text>
+    </g>`;
   }
 
-  function sceneOverview() {
-    return `
-      <section class="scene" data-step="0" data-id="overview">
-        <img class="logo-hero brand-illu" src="./assets/brand/logo.svg" alt="Taarikh pe Taarikh"/>
-        <h2 class="scene-title">${esc(D.presentation[0].title)}</h2>
-        <p class="scene-lead">${esc(D.presentation[0].hint)}</p>
-        ${timelineHTML(false)}
-        <img class="corner-illu tiny ink-illu" src="./assets/brand/calendar.webp" alt="" aria-hidden="true"/>
-        <div class="sticky" style="right:28px;top:200px;transform:rotate(1.5deg)">Hearing dates keep moving</div>
-      </section>`;
+  function buildMap(maxFrSeg) {
+    const frMax = maxFrSeg ?? 6;
+    let s = `<svg class="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}">`;
+
+    s += `<defs>
+      <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L6,3 L0,6 Z" fill="${STROKE}"/>
+      </marker>
+      <linearGradient id="leg" x1="0" x2="1">
+        <stop offset="0" stop-color="#d4d6b0"/><stop offset="1" stop-color="#75080e"/>
+      </linearGradient>
+    </defs>`;
+
+    s += `<line x1="${XS[0] - 40}" y1="${Y_TL + 8}" x2="${XS[4] + 40}" y2="${
+      Y_TL + 8
+    }" stroke="${STROKE}" stroke-width="1" opacity="0.35"/>`;
+    s += `<text x="${(XS[0] + XS[4]) / 2}" y="${Y_TL - 14}" text-anchor="middle" font-size="12" fill="${MUTE}">The part we zoom into</text>`;
+
+    D.timeline.forEach((label, i) => {
+      const x = i < 5 ? XS[i] : X_LATE[i - 5];
+      const faint = i >= 5 ? ' class="faint"' : "";
+      const fill = i < 5 ? INK : "#fef0d5";
+      s += `<g${faint}><circle cx="${x}" cy="${Y_TL + 8}" r="5" fill="${fill}" stroke="${STROKE}" stroke-width="1.5"/>`;
+      s += `<text x="${x}" y="${Y_TL + 32}" text-anchor="middle" font-size="11">${esc(
+        label
+      )}</text></g>`;
+    });
+
+    const xm = (XS[2] + XS[3]) / 2;
+    s += `<g class="first-step-mark">
+      <path d="M${xm} ${Y_TL + 42} l6 10 h-12 z" fill="${INK}"/>
+      <text x="${xm}" y="${Y_TL + 64}" text-anchor="middle" font-size="11" font-weight="700">${esc(
+      D.firstStep.label
+    )}</text>
+    </g>`;
+
+    s += sticky(2850, 28, 130, ["Hearing dates keep moving"], 1.2);
+
+    for (let i = 0; i < 4; i++) {
+      s += `<line x1="${XS[i]}" y1="${Y_PATH}" x2="${XS[i + 1]}" y2="${Y_PATH}" stroke="${STROKE}" stroke-width="2" marker-end="url(#arr)"/>`;
+    }
+    s += `<line class="faint" x1="${XS[4]}" y1="${Y_PATH}" x2="${X_LATE[0]}" y2="${Y_PATH}" stroke="${STROKE}" stroke-width="1.5" stroke-dasharray="6 6" marker-end="url(#arr)"/>`;
+    s += `<line class="faint" x1="${X_LATE[0]}" y1="${Y_PATH}" x2="${X_LATE[1]}" y2="${Y_PATH}" stroke="${STROKE}" stroke-width="1.5" stroke-dasharray="6 6" marker-end="url(#arr)"/>`;
+    s += `<line class="faint" x1="${X_LATE[1]}" y1="${Y_PATH}" x2="${X_LATE[2]}" y2="${Y_PATH}" stroke="${STROKE}" stroke-width="1.5" stroke-dasharray="6 6" marker-end="url(#arr)"/>`;
+
+    D.zoomStages.forEach((title, i) => {
+      s += `<g class="node" data-stage="${i}">
+        <circle class="stage-dot" cx="${XS[i]}" cy="${Y_PATH}" r="14" fill="#fef0d5" stroke="${STROKE}" stroke-width="2.5"/>
+        <text x="${XS[i]}" y="${Y_PATH + 38}" text-anchor="middle" class="label-head" font-size="13">${esc(
+        title
+      )}</text>
+        <text x="${XS[i]}" y="${Y_PATH + 56}" text-anchor="middle" class="label-sm" font-size="10">${esc(
+        D.artefacts[i].main
+      )}</text>
+        <text x="${XS[i]}" y="${Y_PATH + 70}" text-anchor="middle" class="label-sm" font-size="10">${esc(
+        D.artefacts[i].secondary
+      )}</text>
+      </g>`;
+    });
+
+    s += `<text x="118" y="${ZC.t - 24}" class="label-head" font-size="14">${esc(
+      D.complainant.title
+    )}</text>`;
+    s += `<text x="118" y="${ZA.t - 24}" class="label-head" font-size="14">${esc(
+      D.accused.title
+    )}</text>`;
+
+    s += `<image class="ink-illu" href="./${D.complainant.image}" x="52" y="${
+      ZC.t + 10
+    }" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
+    s += `<image class="ink-illu" href="./${D.accused.image}" x="52" y="${
+      ZA.t + 10
+    }" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
+
+    let chipsY = 398;
+    D.complainant.allies.forEach((a) => {
+      s += `<g><rect x="108" y="${chipsY}" width="${Math.min(
+        148,
+        10 + a.label.length * 6.5
+      )}" height="22" rx="11" fill="#efe3a8" stroke="${STROKE}" stroke-width="1"/>
+      <text x="118" y="${chipsY + 15}" font-size="10" font-weight="600">${esc(a.label)}</text></g>`;
+      chipsY += 26;
+    });
+
+    chipsY = 858;
+    D.accused.allies.forEach((a) => {
+      s += `<g><rect x="108" y="${chipsY}" width="${Math.min(
+        148,
+        10 + a.label.length * 6.5
+      )}" height="22" rx="11" fill="#e2d0d4" stroke="${STROKE}" stroke-width="1"/>
+      <text x="118" y="${chipsY + 15}" font-size="10" font-weight="600">${esc(a.label)}</text></g>`;
+      chipsY += 26;
+    });
+
+    let ny = 468;
+    s += `<text x="${TOK_X}" y="${ny - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="${MUTE}">In the middle</text>`;
+    D.neutral.forEach((n) => {
+      const w = 10 + n.label.length * 6.2;
+      s += `<g><rect x="${TOK_X - w / 2}" y="${ny}" width="${w}" height="22" rx="11" fill="#d4d6b0" stroke="${STROKE}" stroke-width="1"/>
+      <text x="${TOK_X}" y="${ny + 15}" text-anchor="middle" font-size="10" font-weight="600">${esc(
+        n.label
+      )}</text></g>`;
+      ny += 26;
+    });
+
+    s += frustrationPath("c", frMax);
+    s += frustrationPath("a", frMax);
+
+    D.complainant.actions.forEach((act, i) => {
+      s += `<text x="${XS[i]}" y="${ZC.b + 36}" text-anchor="middle" font-size="11">${esc(
+        act
+      )}</text>`;
+    });
+    D.accused.actions.forEach((act, i) => {
+      s += `<text x="${XS[i]}" y="${ZA.b + 36}" text-anchor="middle" font-size="11">${esc(
+        act
+      )}</text>`;
+    });
+
+    for (let i = 0; i < 5; i++) {
+      s += illoSlot(i);
+      s += quoteCard(
+        XS[i] - 86,
+        ZC.b + 48,
+        172,
+        52,
+        D.complainant.quotes[i],
+        D.complainant.title
+      );
+      s += quoteCard(
+        XS[i] - 86,
+        ZA.b + 48,
+        172,
+        52,
+        D.accused.quotes[i],
+        D.accused.title
+      );
+    }
+
+    s += sticky(XS[2] - 50, 430, 100, D.stickies[0].lines, -2);
+    s += sticky(XS[1] - 40, 640, 108, D.stickies[2].lines, -1.5);
+    s += sticky(XS[4] - 60, 430, 120, D.stickies[1].lines, 2);
+
+    s += `<g class="legend" transform="translate(2480, 900)">
+      <text font-size="12" font-weight="700">Frustration</text>
+      <rect x="0" y="12" width="140" height="8" fill="url(#leg)" stroke="${STROKE}" stroke-width="1"/>
+      <text y="34" font-size="10" fill="${MUTE}">Calm</text>
+      <text x="140" y="34" text-anchor="end" font-size="10" fill="${MUTE}">Very frustrated</text>
+      <text y="52" font-size="10" fill="${MUTE}">Illustrative, not measured</text>
+    </g>`;
+
+    s += "</svg>";
+    return s;
   }
 
-  function sceneZoom() {
-    const cols = D.zoomStages
-      .map(
-        (t, i) => `<div class="zoom-col"><div class="prop-mini">${
-          [PROPS.cheque, PROPS.envelope, PROPS.pack, PROPS.stamp, PROPS.summons][i]
-        }</div>${esc(t)}</div>`
-      )
-      .join("");
-    return `
-      <section class="scene" data-step="1" data-id="zoom">
-        <h2 class="scene-title">${esc(D.presentation[1].title)}</h2>
-        <p class="scene-lead">${esc(D.presentation[1].hint)}</p>
-        ${timelineHTML(true)}
-        <div class="zoom-cols">${cols}</div>
-      </section>`;
+  const CAM = {
+    overview: { x: 0, y: 0, w: MAP_W, h: MAP_H },
+    zoom: { x: 180, y: 0, w: 2400, h: MAP_H },
+    personas: { x: 0, y: 180, w: 1100, h: 720 },
+    stage: (i) => ({ x: XS[i] - 320, y: 120, w: 780, h: 860 }),
+    firstStep: { x: XS[1] - 200, y: 80, w: 1200, h: 900 },
+    finale: { x: 0, y: 0, w: MAP_W, h: MAP_H },
+  };
+
+  function cameraForStep(step) {
+    const id = step.id;
+    if (id === "overview") return CAM.overview;
+    if (id === "zoom") return CAM.zoom;
+    if (id === "personas") return CAM.personas;
+    if (id === "first-step") return CAM.firstStep;
+    if (id === "finale") return CAM.finale;
+    if (step.stage != null) return CAM.stage(step.stage);
+    return CAM.overview;
   }
 
-  function scenePersonas() {
-    const neutrals = D.neutral
-      .slice(0, 4)
-      .map((n) => chip(n.icon, n.label, "mint"))
-      .join("");
-    return `
-      <section class="scene" data-step="2" data-id="personas">
-        <h2 class="scene-title">${esc(D.presentation[2].title)}</h2>
-        <p class="scene-lead">${esc(D.presentation[2].hint)}</p>
-        <p class="action-line">In the middle</p>
-        <div class="chips">${neutrals}${chip("mediator", D.neutral[4].label, "mint")}</div>
-        <div class="dual scene-stage">
-          <div class="persona-block">
-            <img class="char ink-illu" src="./${D.complainant.image}" alt=""/>
-            <h3>${esc(D.complainant.title)}</h3>
-            <div class="chips">${D.complainant.allies.map((a) => chip(a.icon, a.label, "peach")).join("")}</div>
-          </div>
-          <div class="persona-block">
-            <img class="char ink-illu" src="./${D.accused.image}" alt=""/>
-            <h3>${esc(D.accused.title)}</h3>
-            <div class="chips">${D.accused.allies.map((a) => chip(a.icon, a.label, "lav")).join("")}</div>
-          </div>
-        </div>
-      </section>`;
-  }
-
-  function sceneStage(stageIdx, stepNum) {
-    const titles = D.presentation[stepNum];
-    const cAct = D.complainant.actions[stageIdx];
-    const aAct = D.accused.actions[stageIdx];
-    const frC = D.complainant.frustration.slice(0, stageIdx + 1);
-    const frA = D.accused.frustration.slice(0, stageIdx + 1);
-    const accImg =
-      stageIdx >= 3
-        ? "./assets/constrained_accused.png"
-        : "./" + D.accused.image;
-
-    const layouts = [
-      {
-        props: `<div class="prop" style="left:58%;top:8%">${PROPS.cheque}</div><div class="prop" style="left:72%;top:22%">${PROPS.memo}</div>`,
-        chips: chip("bank", "The bank", "peach") + chip("notary", "Notary or typist", "peach"),
-        cStyle: "left:4%;bottom:6%",
-        aStyle: "right:6%;bottom:8%;opacity:0.55",
-        sticky: "",
-      },
-      {
-        props: `<div class="prop" style="left:55%;top:12%">${PROPS.envelope}</div><div class="prop" style="left:70%;top:28%">${PROPS.receipt}</div>`,
-        chips: chip("postman", "Postman", "mint") + chip("advocate", "Their advocate", "peach"),
-        cStyle: "left:2%;bottom:4%",
-        aStyle: "right:2%;bottom:4%",
-        sticky: `<div class="sticky" style="left:52%;bottom:18%;transform:rotate(-2deg)">This is where a conversation could start</div>`,
-      },
-      {
-        props: `<div class="prop" style="left:48%;top:0;width:200px"><img class="brand-illu ink-illu" src="./assets/brand/calendar.webp" alt=""/></div><div class="prop" style="left:68%;top:38%">${PROPS.pack}</div>`,
-        chips: chip("mediator", "Mediator or Lok Adalat", "mint"),
-        cStyle: "left:4%;bottom:2%",
-        aStyle: "right:4%;bottom:2%",
-        sticky: `<div class="sticky" style="right:8%;top:42%;transform:rotate(-1.5deg)">Nobody uses these 15 days</div>`,
-      },
-      {
-        props: `<div class="prop" style="left:50%;top:0;width:220px"><img class="brand-illu ink-illu" src="./assets/brand/files.webp" alt=""/></div><div class="prop" style="left:68%;top:36%">${PROPS.stamp}</div>`,
-        chips: chip("staff", "Court staff", "mint") + chip("magistrate", "Magistrate", "mint"),
-        cStyle: "left:2%;bottom:0",
-        aStyle: "right:2%;bottom:0",
-        sticky: "",
-      },
-      {
-        props: `<div class="prop" style="left:54%;top:14%">${PROPS.summons}</div><div class="prop" style="left:70%;top:32%">${PROPS.slip}</div>`,
-        chips: chip("police", "Police", "mint") + chip("postman", "Postman", "mint"),
-        cStyle: "left:4%;bottom:4%",
-        aStyle: "right:4%;bottom:4%",
-        sticky: `<div class="sticky" style="left:54%;bottom:20%;transform:rotate(2deg)">The summons often doesn't reach because the address is old</div>`,
-      },
-    ];
-    const L = layouts[stageIdx];
-
-    return `
-      <section class="scene" data-step="${stepNum}" data-id="stage-${stageIdx}" data-stage="${stageIdx}">
-        <h2 class="scene-title">${esc(titles.title)}</h2>
-        <div class="chips">${L.chips}</div>
-        <div class="scene-stage">
-          ${L.props}
-          <img class="char ink-illu sm" style="${L.cStyle}" src="./${D.complainant.image}" alt=""/>
-          <img class="char ink-illu sm" style="${L.aStyle}" src="${accImg}" alt=""/>
-          ${L.sticky}
-        </div>
-        <p class="action-line">${esc(D.complainant.title)}<span>${esc(cAct)}</span></p>
-        <p class="action-line">${esc(D.accused.title)}<span>${esc(aAct)}</span></p>
-        <div class="fr-wrap">
-          <p class="action-line" style="margin:0 0 4px;font-size:12px;color:var(--mute)">Frustration — complainant, then accused</p>
-          ${frustrationSVG(frC, frC.length - 1, 440)}
-        </div>
-        <div class="fr-wrap" style="height:56px;margin-top:-4px">${frustrationSVG(frA, frA.length - 1, 440)}</div>
-        ${paperNotes("c", "a", stageIdx)}
-      </section>`;
-  }
-
-  function sceneFirstStep() {
-    return `
-      <section class="scene focus" data-step="8" data-id="first-step" data-stage="2">
-        <h2 class="scene-title">${esc(D.presentation[8].title)}</h2>
-        <p class="scene-lead">Between waiting and filing — a window to talk.</p>
-        <div class="first-step-badge">${esc(D.firstStep.label)}</div>
-        <div class="scene-stage">
-          <div class="prop" style="left:42%;top:0;width:220px"><img class="brand-illu ink-illu" src="./assets/brand/calendar.webp" alt=""/></div>
-          <div class="prop" style="left:62%;top:40%">${PROPS.pack}</div>
-          <img class="char ink-illu sm" style="left:6%;bottom:0" src="./${D.complainant.image}" alt=""/>
-          <img class="char ink-illu sm" style="right:6%;bottom:0" src="./${D.accused.image}" alt=""/>
-          <div class="sticky" style="right:10%;top:38%">Nobody uses these 15 days</div>
-        </div>
-        <div class="chips">${chip("mediator", "Mediator or Lok Adalat", "mint")}</div>
-        ${paperNotes("c", "a", 2)}
-      </section>`;
-  }
-
-  function sceneFinale() {
-    const fullC = D.complainant.frustration;
-    const fullA = D.accused.frustration;
-    return `
-      <section class="scene" data-step="9" data-id="finale">
-        <h2 class="scene-title">${esc(D.presentation[9].title)}</h2>
-        <p class="scene-lead">${esc(D.presentation[9].hint)}</p>
-        <p class="action-line">Complainant</p>
-        <div class="fr-wrap">${frustrationSVG(fullC, fullC.length - 1, 500)}</div>
-        <p class="action-line">Accused</p>
-        <div class="fr-wrap">${frustrationSVG(fullA, fullA.length - 1, 500)}</div>
-        <div class="legend-mini">
-          <div class="bar"></div>
-          <span>Calm</span><span style="text-align:right">Very frustrated</span>
-          <span>Higher on the line means more frustrated</span>
-          <span style="font-style:italic;color:var(--mute)">Illustrative, not measured</span>
-        </div>
-        <img class="corner-illu ink-illu" src="./assets/brand/files.webp" alt="" aria-hidden="true"/>
-      </section>`;
-  }
-
-  function buildWorld() {
-    let html = '<div class="world" id="world">';
-    html += sceneOverview();
-    html += sceneZoom();
-    html += scenePersonas();
-    for (let s = 0; s < 5; s++) html += sceneStage(s, 3 + s);
-    html += sceneFirstStep();
-    html += sceneFinale();
-    html += "</div>";
-    return html;
+  function frSegForStep(step) {
+    if (step.id === "overview" || step.id === "zoom" || step.id === "personas") return 1;
+    if (step.id === "finale") return 6;
+    if (step.stage != null) return step.stage + 2;
+    if (step.id === "first-step") return 4;
+    return 6;
   }
 
   const viewport = document.getElementById("viewport");
   const worldWrap = document.getElementById("world-wrap");
-  worldWrap.innerHTML = buildWorld();
-  const world = worldWrap.querySelector(".world");
-  const scenes = Array.from(worldWrap.querySelectorAll(".scene"));
-  const margin = 56;
-  scenes.forEach((el, i) => {
-    el.style.left = `${margin}px`;
-    el.style.zIndex = i === 0 ? 2 : 1;
-  });
-  world.style.width = `${margin * 2 + SCENE_W}px`;
-  world.style.height = `${SCENE_H + 96}px`;
-
   let stepIndex = 0;
   let freeExplore = false;
-  let cam = { sc: 1, px: 0, py: 0, extraX: 0, extraY: 0 };
+  let cam = { x: 0, y: 0, sc: 1, ex: 0, ey: 0 };
   let drag = null;
 
-  function paintCamera() {
-    worldWrap.style.transform = `translate(${cam.px + cam.extraX}px, ${cam.py + cam.extraY}px) scale(${cam.sc})`;
+  function renderMap(seg) {
+    worldWrap.innerHTML = `<div class="map-root">${buildMap(seg)}</div>`;
+    worldWrap.querySelectorAll(".node").forEach((n) => {
+      n.addEventListener("click", (e) => {
+        e.stopPropagation();
+        focusStage(+n.dataset.stage);
+      });
+    });
   }
 
-  function flyToStep(i, pad) {
+  function paint() {
+    worldWrap.style.transform = `translate(${cam.x + cam.ex}px, ${cam.y + cam.ey}px) scale(${cam.sc})`;
+  }
+
+  function flyRect(rect, pad) {
     const vw = viewport.clientWidth;
     const vh = viewport.clientHeight;
-    const p = pad ?? 52;
-    const sc = Math.min((vw - p * 2) / SCENE_W, (vh - p * 2) / SCENE_H, 1.35);
+    const p = pad ?? 48;
+    const sc = Math.min((vw - p * 2) / rect.w, (vh - p * 2) / rect.h, 1.25);
     cam = {
       sc,
-      px: (vw - SCENE_W * sc) / 2 - margin * sc,
-      py: (vh - SCENE_H * sc) / 2 - 48 * sc,
-      extraX: 0,
-      extraY: 0,
+      x: (vw - rect.w * sc) / 2 - rect.x * sc,
+      y: (vh - rect.h * sc) / 2 - rect.y * sc,
+      ex: 0,
+      ey: 0,
     };
-    paintCamera();
-  }
-
-  function highlightStep(i) {
-    scenes.forEach((el, j) => {
-      const on = j === i;
-      el.classList.toggle("focus", on);
-      el.classList.toggle("dimmed", false);
-      el.style.opacity = on ? 1 : 0;
-      el.style.pointerEvents = on ? "auto" : "none";
-      el.style.transform = on ? "translateX(0)" : j < i ? "translateX(-36px)" : "translateX(36px)";
-      el.style.zIndex = on ? 3 : 1;
-    });
+    paint();
   }
 
   function goStep(i, userNav) {
     stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
     if (userNav) freeExplore = false;
-    highlightStep(stepIndex);
-    flyToStep(stepIndex, stepIndex === 9 ? 40 : 52);
-    updateHud();
+    const step = D.presentation[stepIndex];
+    renderMap(frSegForStep(step));
+    flyRect(cameraForStep(step), step.id === "finale" ? 36 : 52);
+    document.getElementById("step-title").textContent = step.title;
+    document.getElementById("step-hint").textContent = step.hint || "";
+    document.getElementById("progress").textContent = `${stepIndex + 1} / ${D.presentation.length}`;
+    document.getElementById("btn-back").disabled = stepIndex === 0;
+    document.getElementById("btn-next").disabled = stepIndex === D.presentation.length - 1;
     document.getElementById("free-tag").classList.toggle("show", freeExplore);
+    worldWrap.querySelector(".first-step-mark")?.classList.toggle(
+      "pulse",
+      !!step.highlightFirstStep
+    );
+    if (step.stage != null || step.highlightFirstStep) {
+      const st = step.stage ?? 2;
+      worldWrap.querySelectorAll(".stage-dot").forEach((c, j) => {
+        c.setAttribute("stroke-width", j === st ? "4" : "2.5");
+        c.setAttribute("stroke", j === st ? INK : STROKE);
+      });
+    }
   }
 
   function focusStage(stage) {
     freeExplore = true;
-    const idx = 3 + stage;
-    goStep(idx, false);
+    goStep(3 + stage, false);
     freeExplore = true;
     document.getElementById("free-tag").classList.add("show");
     document.getElementById("step-hint").textContent =
-      "Exploring freely. Next returns to the guided path.";
+      "Exploring freely. Next continues the guided path.";
   }
 
-  function updateHud() {
-    const step = D.presentation[stepIndex];
-    document.getElementById("step-title").textContent = step.title;
-    if (!freeExplore)
-      document.getElementById("step-hint").textContent = step.hint || "";
-    document.getElementById("progress").textContent = `${stepIndex + 1} / ${
-      D.presentation.length
-    }`;
-    document.getElementById("btn-back").disabled = stepIndex === 0;
-    document.getElementById("btn-next").disabled =
-      stepIndex === D.presentation.length - 1;
-  }
-
-  scenes.forEach((el) => {
-    el.addEventListener("click", () => {
-      const s = el.dataset.stage;
-      const step = el.dataset.step;
-      if (s != null) focusStage(+s);
-      else goStep(+step, true);
-    });
-  });
-
-  document.getElementById("btn-back").addEventListener("click", () =>
-    goStep(stepIndex - 1, true)
-  );
-  document.getElementById("btn-next").addEventListener("click", () =>
-    goStep(stepIndex + 1, true)
-  );
-  document.getElementById("btn-start").addEventListener("click", () =>
-    goStep(0, true)
-  );
+  document.getElementById("btn-back").addEventListener("click", () => goStep(stepIndex - 1, true));
+  document.getElementById("btn-next").addEventListener("click", () => goStep(stepIndex + 1, true));
+  document.getElementById("btn-start").addEventListener("click", () => goStep(0, true));
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight" || e.key === " ") {
@@ -424,9 +404,8 @@
     "wheel",
     (e) => {
       e.preventDefault();
-      const factor = e.deltaY > 0 ? 0.94 : 1.06;
-      cam.sc = Math.min(1.5, Math.max(0.35, cam.sc * factor));
-      paintCamera();
+      cam.sc = Math.min(1.4, Math.max(0.2, cam.sc * (e.deltaY > 0 ? 0.94 : 1.06)));
+      paint();
       freeExplore = true;
       document.getElementById("free-tag").classList.add("show");
     },
@@ -435,20 +414,15 @@
 
   viewport.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    drag = {
-      x: e.clientX,
-      y: e.clientY,
-      ex: cam.extraX,
-      ey: cam.extraY,
-    };
+    drag = { x: e.clientX, y: e.clientY, ex: cam.ex, ey: cam.ey };
     worldWrap.classList.add("dragging");
     viewport.setPointerCapture(e.pointerId);
   });
   viewport.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    cam.extraX = drag.ex + (e.clientX - drag.x);
-    cam.extraY = drag.ey + (e.clientY - drag.y);
-    paintCamera();
+    cam.ex = drag.ex + (e.clientX - drag.x);
+    cam.ey = drag.ey + (e.clientY - drag.y);
+    paint();
   });
   function endDrag(e) {
     if (!drag) return;
@@ -460,8 +434,7 @@
   }
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
-
-  window.addEventListener("resize", () => flyToStep(stepIndex));
+  window.addEventListener("resize", () => flyRect(cameraForStep(D.presentation[stepIndex])));
 
   goStep(0, false);
 })();

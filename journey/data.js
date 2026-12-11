@@ -1,4 +1,4 @@
-/** Editable content for the Section 138 journey board. */
+/** Editable content for the Section 138 journey map. */
 window.JOURNEY_DATA = {
   timeline: [
     "Cheque bounces",
@@ -23,6 +23,14 @@ window.JOURNEY_DATA = {
     { main: "15-day calendar", secondary: "First Step pack" },
     { main: "Complaint file", secondary: "Court fee stamp" },
     { main: "Summons", secondary: "Address not found" },
+  ],
+  /** One dashed illustration slot per stage (swap image path when ready). */
+  stageIllustrations: [
+    { label: "Stage illustration", image: "" },
+    { label: "Stage illustration", image: "" },
+    { label: "Stage illustration", image: "" },
+    { label: "Stage illustration", image: "" },
+    { label: "Stage illustration", image: "" },
   ],
   neutral: [
     { icon: "postman", label: "Postman" },
@@ -79,43 +87,16 @@ window.JOURNEY_DATA = {
     ],
   },
   stickies: [
-    {
-      stage: 2,
-      lines: ["Nobody uses", "these 15 days"],
-      x: 0,
-      y: 0,
-      w: 54,
-      h: 36,
-      rotate: -2,
-    },
+    { stage: 2, lines: ["Nobody uses", "these 15 days"] },
     {
       stage: 4,
       lines: ["The summons often", "doesn't reach because", "the address is old"],
-      x: 0,
-      y: 0,
-      w: 66,
-      h: 42,
-      rotate: 2,
     },
     {
       stage: 1,
-      person: "accused",
       lines: ["This is where a", "conversation", "could start"],
-      x: 0,
-      y: 0,
-      w: 56,
-      h: 40,
-      rotate: -1.8,
     },
-    {
-      timeline: 6,
-      lines: ["Hearing dates keep moving"],
-      x: 968,
-      y: 121,
-      w: 118,
-      h: 26,
-      rotate: 1.5,
-    },
+    { timeline: 6, lines: ["Hearing dates keep moving"] },
   ],
   firstStep: {
     label: "First Step sits here",
@@ -134,39 +115,19 @@ window.JOURNEY_DATA = {
     },
     {
       id: "zoom",
-      title: "Steps one to five on the board",
-      hint: "Documents, people, and how frustration builds.",
+      title: "Steps one to five",
+      hint: "Follow the path left to right.",
     },
     {
       id: "personas",
       title: "Complainant and accused",
-      hint: "Each side has helpers in the middle of the process.",
+      hint: "Two lanes, one shared process in the middle.",
     },
-    {
-      id: "stage-0",
-      title: "Cheque bounces",
-      stage: 0,
-    },
-    {
-      id: "stage-1",
-      title: "Demand notice",
-      stage: 1,
-    },
-    {
-      id: "stage-2",
-      title: "15 days to pay",
-      stage: 2,
-    },
-    {
-      id: "stage-3",
-      title: "Complaint filed",
-      stage: 3,
-    },
-    {
-      id: "stage-4",
-      title: "Summons",
-      stage: 4,
-    },
+    { id: "stage-0", title: "Cheque bounces", stage: 0 },
+    { id: "stage-1", title: "Demand notice", stage: 1 },
+    { id: "stage-2", title: "15 days to pay", stage: 2 },
+    { id: "stage-3", title: "Complaint filed", stage: 3 },
+    { id: "stage-4", title: "Summons", stage: 4 },
     {
       id: "first-step",
       title: "Room for First Step",
@@ -176,7 +137,7 @@ window.JOURNEY_DATA = {
     {
       id: "finale",
       title: "Full picture",
-      hint: "Frustration lines and how to read the board.",
+      hint: "Frustration lines are illustrative, not measured.",
     },
   ],
 };

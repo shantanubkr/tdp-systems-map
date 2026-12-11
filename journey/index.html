@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="A click-through journey of a cheque bounce case for Taarikh pe Taarikh."
+      content="A flow map of a cheque bounce case for Taarikh pe Taarikh."
     />
     <title>Cheque bounce journey · Taarikh pe Taarikh</title>
     <link rel="stylesheet" href="./styles.css" />
@@ -17,33 +17,26 @@
       </div>
 
       <div class="chrome logo-chip">
-        <img
-          class="brand-illu"
-          src="./assets/brand/logo.svg"
-          alt="Taarikh pe Taarikh"
-        />
+        <img src="./assets/brand/logo.svg" alt="Taarikh pe Taarikh" />
       </div>
 
       <div id="free-tag" class="chrome free-tag">Free explore</div>
 
-      <div class="chrome hud">
-        <div class="panel">
-          <h1 id="step-title">Cheque bounce journey</h1>
-          <p id="step-hint">
-            Use Next to walk through the journey, or click a scene to explore.
-          </p>
+      <div class="chrome caption">
+        <h1 id="step-title">Cheque bounce journey</h1>
+        <p id="step-hint">Next moves along the map.</p>
+      </div>
+
+      <div class="chrome tour-bar">
+        <h2 id="progress" class="progress">1 / 10</h2>
+        <div class="btns">
+          <button type="button" id="btn-back">Back</button>
+          <button type="button" id="btn-start" class="primary">Start</button>
+          <button type="button" id="btn-next">Next</button>
         </div>
-        <div class="controls">
-          <div id="progress" class="progress">1 / 10</div>
-          <div class="btns">
-            <button type="button" id="btn-back">Back</button>
-            <button type="button" id="btn-start" class="primary">Start</button>
-            <button type="button" id="btn-next">Next</button>
-          </div>
-          <p class="hint-key">
-            Arrow keys or spacebar · drag to pan · scroll to zoom
-          </p>
-        </div>
+        <p class="hint-key">
+          Arrow keys or spacebar · drag to pan · scroll to zoom
+        </p>
       </div>
     </div>
 
