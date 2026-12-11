@@ -13,13 +13,15 @@
   <body>
     <div class="app">
       <div id="viewport" class="viewport">
-        <div id="world-wrap" class="world-wrap">
-          <div id="board-host"></div>
-        </div>
+        <div id="world-wrap" class="world-wrap"></div>
       </div>
 
       <div class="chrome logo-chip">
-        <img src="./assets/logo.png" alt="Taarikh pe Taarikh" />
+        <img
+          class="brand-illu"
+          src="./assets/brand/logo.svg"
+          alt="Taarikh pe Taarikh"
+        />
       </div>
 
       <div id="free-tag" class="chrome free-tag">Free explore</div>
@@ -28,7 +30,7 @@
         <div class="panel">
           <h1 id="step-title">Cheque bounce journey</h1>
           <p id="step-hint">
-            Use Next to walk through the board, or click a stage to explore.
+            Use Next to walk through the journey, or click a scene to explore.
           </p>
         </div>
         <div class="controls">
@@ -38,13 +40,14 @@
             <button type="button" id="btn-start" class="primary">Start</button>
             <button type="button" id="btn-next">Next</button>
           </div>
-          <p class="hint-key">Arrow keys or spacebar · drag to pan · scroll to zoom</p>
+          <p class="hint-key">
+            Arrow keys or spacebar · drag to pan · scroll to zoom
+          </p>
         </div>
       </div>
     </div>
 
     <script src="./data.js"></script>
-    <script src="./svg-artefacts.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
