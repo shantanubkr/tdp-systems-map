@@ -18,26 +18,25 @@ window.JOURNEY_DATA = {
     "Summons",
   ],
   artefacts: [
-    { main: "Returned cheque", secondary: "Bank return memo" },
-    { main: "Demand notice", secondary: "Speed post receipt" },
-    { main: "15-day calendar", secondary: "First Step pack" },
-    { main: "Complaint file", secondary: "Court fee stamp" },
-    { main: "Summons", secondary: "Address not found" },
+    { main: "Returned cheque" },
+    { main: "Demand notice" },
+    { main: "15 day window" },
+    { main: "Complaint file" },
+    { main: "Summons" },
   ],
-  /** One dashed illustration slot per stage (swap image path when ready). */
   stageIllustrations: [
-    { label: "Stage illustration", image: "" },
-    { label: "Stage illustration", image: "" },
-    { label: "Stage illustration", image: "" },
-    { label: "Stage illustration", image: "" },
-    { label: "Stage illustration", image: "" },
+    { label: "", image: "" },
+    { label: "", image: "" },
+    { label: "", image: "" },
+    { label: "", image: "" },
+    { label: "", image: "" },
   ],
   neutral: [
     { icon: "postman", label: "Postman" },
     { icon: "staff", label: "Court staff" },
     { icon: "magistrate", label: "Magistrate" },
     { icon: "police", label: "Police" },
-    { icon: "mediator", label: "Mediator or Lok Adalat" },
+    { icon: "mediator", label: "Lok Adalat" },
   ],
   complainant: {
     title: "Complainant",
@@ -90,16 +89,16 @@ window.JOURNEY_DATA = {
     { stage: 2, lines: ["Nobody uses", "these 15 days"] },
     {
       stage: 4,
-      lines: ["The summons often", "doesn't reach because", "the address is old"],
+      lines: ["Summons often misses", "when the address is old"],
     },
     {
       stage: 1,
-      lines: ["This is where a", "conversation", "could start"],
+      lines: ["A conversation", "could start here"],
     },
     { timeline: 6, lines: ["Hearing dates keep moving"] },
   ],
   firstStep: {
-    label: "First Step sits here",
+    label: "First Step",
     betweenStages: [2, 3],
   },
   frustrationLine: {
@@ -108,21 +107,9 @@ window.JOURNEY_DATA = {
     endLevel: 0.5,
   },
   presentation: [
-    {
-      id: "overview",
-      title: "Eight steps in a cheque bounce case",
-      hint: "We will zoom into the first five.",
-    },
-    {
-      id: "zoom",
-      title: "Steps one to five",
-      hint: "Follow the path left to right.",
-    },
-    {
-      id: "personas",
-      title: "Complainant and accused",
-      hint: "Two lanes, one shared process in the middle.",
-    },
+    { id: "overview", title: "Eight steps in a cheque bounce case" },
+    { id: "zoom", title: "Steps one to five" },
+    { id: "personas", title: "Two lanes, one process" },
     { id: "stage-0", title: "Cheque bounces", stage: 0 },
     { id: "stage-1", title: "Demand notice", stage: 1 },
     { id: "stage-2", title: "15 days to pay", stage: 2 },
@@ -134,10 +121,6 @@ window.JOURNEY_DATA = {
       stage: 2,
       highlightFirstStep: true,
     },
-    {
-      id: "finale",
-      title: "Full picture",
-      hint: "Frustration lines are illustrative, not measured.",
-    },
+    { id: "finale", title: "Full map" },
   ],
 };
