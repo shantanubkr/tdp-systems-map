@@ -17,8 +17,12 @@
   const FS_TOP = TODAY_TOP + TODAY_H + 36;
   const FS_H = 700;
 
+  const PANEL_INSET = 40;
+  const LANE_RAIL_W = 248;
   const FR_AMP = 1.85;
-  const FR_BULGE = 32;
+  const FR_BULGE = 26;
+  const FR_X0 = () => STAGE_X[0];
+  const FR_X1 = () => STAGE_X[STAGE_N - 1];
 
   function esc(s) {
     return String(s)
@@ -28,17 +32,25 @@
   }
 
   function panelLayout(top, h) {
-    const head = 38;
-    const inner = h - head;
-    const lane = inner / 3;
+    const headH = 42;
+    const pathBlock = 188;
+    const gap = 14;
+    const bodyTop = top + PANEL_INSET + headH;
+    const inner = h - PANEL_INSET * 2 - headH;
+    const frLane = (inner - pathBlock - gap * 2) / 2;
+    const pathTop = bodyTop + frLane + gap;
     return {
-      headTop: top + 8,
-      cBand: { top: top + head, bottom: top + head + lane },
-      pathY: top + head + lane + lane / 2,
-      aBand: { top: top + head + 2 * lane, bottom: top + head + 3 * lane },
-      personaCY: top + head + lane / 2,
-      personaAY: top + head + 2 * lane + lane / 2,
-      intervY: top + head + lane - 52,
+      headTop: top + PANEL_INSET + 2,
+      cBand: { top: bodyTop, bottom: pathTop - gap },
+      pathTop,
+      pathBlock,
+      pathY: pathTop + pathBlock / 2,
+      pathBottom: pathTop + pathBlock,
+      aBand: { top: pathTop + pathBlock + gap, bottom: pathTop + pathBlock + gap + frLane },
+      personaCY: bodyTop + frLane / 2,
+      personaAY: pathTop + pathBlock + frLane / 2,
+      intervY: pathTop - 98,
+      labelY: pathTop + pathBlock / 2 + 52,
     };
   }
 
@@ -65,8 +77,7 @@
     const vals =
       which === "c" ? D.complainant.frustrationFirstStep : D.accused.frustrationFirstStep;
     const pts = [];
-    for (let i = 0; i < 3; i++) pts.push({ x: STAGE_X[i], y: frY(band, vals[i]) });
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < BRANCH_X.length; j++) {
       const vi = 3 + j;
       if (vi < vals.length) pts.push({ x: BRANCH_X[j], y: frY(band, vals[vi]) });
     }
@@ -79,11 +90,14 @@
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
+      if (b.x <= a.x) {
+        out.push(b);
+        continue;
+      }
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
       const sign = i % 2 === 0 ? 1 : -1;
-      const dy = b.y - a.y;
-      out.push({ x: mx, y: my + sign * FR_BULGE + dy * 0.15 });
+      out.push({ x: mx, y: my + sign * FR_BULGE });
       out.push(b);
     }
     return out;
@@ -105,7 +119,7 @@
     let segs = "";
     for (let i = 0; i < pts.length - 1; i++) {
       const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-      segs += `<line class="fr-seg ${cls}" data-track="${track}" data-idx="${i}" data-len="${len}" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" filter="url(#ink-rough)"/>`;
+      segs += `<line class="fr-seg ${cls}" data-track="${track}" data-idx="${i}" data-len="${len}" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="butt" stroke-linejoin="miter" filter="url(#ink-rough)"/>`;
     }
     return { dFill, segs };
   }
@@ -134,8 +148,9 @@
 
     s += `<div class="row-panel today-panel" style="top:${TODAY_TOP}px;height:${TODAY_H}px"></div>`;
     s += `<div class="row-panel fs-panel" style="top:${FS_TOP}px;height:${FS_H}px"></div>`;
-    s += `<h2 class="row-heading before-heading" style="top:${TODAY.headTop}px">Before (Today)</h2>`;
-    s += `<h2 class="row-heading after-heading" style="top:${FS.headTop}px">After (With First Step)</h2>`;
+
+    const clip = (id, top, bottom, x0, x1) =>
+      `<clipPath id="${id}"><rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bottom - top}"/></clipPath>`;
 
     s += `<svg class="edges-svg" width="${MAP_W}" height="${MAP_H}">
       <defs>
@@ -146,26 +161,39 @@
           <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="3" result="n"/>
           <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/>
         </filter>
-        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="${INK}"/>
+        <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+          <path d="M0,0 L7,4 L0,7 Z" fill="${INK}"/>
         </marker>
+        ${clip("clip-tc", TODAY.cBand.top, TODAY.cBand.bottom, FR_X0(), FR_X1())}
+        ${clip("clip-ta", TODAY.aBand.top, TODAY.aBand.bottom, FR_X0(), FR_X1())}
+        ${clip("clip-fc", FS.cBand.top, FS.cBand.bottom, BRANCH_X[0], BRANCH_X[4])}
+        ${clip("clip-fa", FS.aBand.top, FS.aBand.bottom, BRANCH_X[0], BRANCH_X[4])}
       </defs>`;
 
-    for (let i = 0; i < STAGE_N - 1; i++) {
-      s += `<line class="path-today" x1="${STAGE_X[i] + 26}" y1="${TODAY.pathY}" x2="${STAGE_X[i + 1] - 26}" y2="${TODAY.pathY}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
-    }
-    s += `<path d="M ${STAGE_X[6] - 26} ${TODAY.pathY + 58} Q ${STAGE_X[6]} ${TODAY.pathY + 108} ${STAGE_X[7] - 26} ${TODAY.pathY + 6}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
+    s += `<g class="fr-group" clip-path="url(#clip-tc)"><path class="fr-fill fill-tc" d="${cT.dFill}" fill="url(#hatch)" opacity="0.4"/>${cT.segs}</g>`;
+    s += `<g class="fr-group" clip-path="url(#clip-ta)"><path class="fr-fill fill-ta" d="${aT.dFill}" fill="url(#hatch)" opacity="0.4"/>${aT.segs}</g>`;
+    s += `<g class="fr-group" clip-path="url(#clip-fc)"><path class="fr-fill fill-fc" d="${cF.dFill}" fill="url(#hatch)" opacity="0.4"/>${cF.segs}</g>`;
+    s += `<g class="fr-group" clip-path="url(#clip-fa)"><path class="fr-fill fill-fa" d="${aF.dFill}" fill="url(#hatch)" opacity="0.4"/>${aF.segs}</g>`;
 
-    s += `<path class="path-branch" d="M ${STAGE_X[2]} ${TODAY.pathY} L ${STAGE_X[2]} ${FS.cBand.top + 8} L ${BRANCH_X[0]} ${FS.pathY}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
+  const arrowY = TODAY.pathY + 4;
+    for (let i = 0; i < STAGE_N - 1; i++) {
+      s += `<line class="path-today" x1="${STAGE_X[i] + 28}" y1="${arrowY}" x2="${STAGE_X[i + 1] - 28}" y2="${arrowY}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
+    }
+    s += `<path d="M ${STAGE_X[6] - 28} ${arrowY + 52} Q ${STAGE_X[6]} ${arrowY + 96} ${STAGE_X[7] - 28} ${arrowY + 4}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
+
+    s += `<path class="path-branch" d="M ${STAGE_X[2]} ${TODAY.pathY} L ${STAGE_X[2]} ${FS.pathTop + 6} L ${BRANCH_X[0]} ${FS.pathY}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
     for (let i = 0; i < BRANCH_X.length - 1; i++) {
       s += `<line class="path-branch" x1="${BRANCH_X[i] + 22}" y1="${FS.pathY}" x2="${BRANCH_X[i + 1] - 22}" y2="${FS.pathY}" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7" marker-end="url(#arr)"/>`;
     }
 
-    [[cT, "tc"], [aT, "ta"], [cF, "fc"], [aF, "fa"]].forEach(([L, id]) => {
-      s += `<path class="fr-fill fill-${id}" d="${L.dFill}" fill="url(#hatch)" opacity="0.4"/>`;
+    const cardH = 76;
+    [BRANCH_X[0], BRANCH_X[1], BRANCH_X[2], BRANCH_X[3]].forEach((bx) => {
+      s += `<line class="int-connector is-hidden-line" x1="${bx}" y1="${FS.intervY + cardH}" x2="${bx}" y2="${FS.pathY - 22}" stroke="${AFTER}" stroke-width="2.5" stroke-dasharray="4 3"/>`;
     });
-    s += cT.segs + aT.segs + cF.segs + aF.segs;
     s += `</svg>`;
+
+    s += `<h2 class="row-heading before-heading" style="top:${TODAY.headTop}px">Before (Today)</h2>`;
+    s += `<h2 class="row-heading after-heading" style="top:${FS.headTop}px">After (With First Step)</h2>`;
 
     s += `<div class="fr-scale" style="top:${TODAY.cBand.top}px;height:${TODAY.aBand.bottom - TODAY.cBand.top}px">
       <span class="fr-scale-top">Very frustrated</span>
@@ -184,7 +212,7 @@
               .map((a) => `<span class="lptag ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
               .join("")}</div>`
           : "";
-      return `<div class="lane-persona" data-row="${row}" data-which="${which}" style="top:${top}px">
+      return `<div class="lane-persona" data-row="${row}" data-which="${which}" style="top:${top}px;max-width:${LANE_RAIL_W}px">
         <img src="./${p.image}" alt="" width="90" height="90" />
         <span class="lane-name">${esc(p.title)}</span>${allies}
       </div>`;
@@ -206,12 +234,12 @@
 
     D.branch.nodes.forEach((node, i) => {
       s += `<div class="branch-node" style="left:${BRANCH_X[i] - 16}px;top:${FS.pathY - 16}px"></div>`;
-      s += `<p class="branch-label" style="left:${BRANCH_X[i]}px;top:${FS.pathY + 38}px">${stageTitleHtml(node.label)}</p>`;
+      s += `<p class="branch-label" style="left:${BRANCH_X[i]}px;top:${FS.labelY}px">${stageTitleHtml(node.label)}</p>`;
     });
     s += `<p class="branch-note is-hidden" id="branch-settle-note" style="left:${BRANCH_X[4] - 150}px;top:${FS.pathY + 100}px">${esc(D.branch.settlementNote)}</p>`;
 
-    const nameTop = TODAY.pathY - 88;
-    const arteTop = TODAY.pathY + 34;
+    const nameTop = TODAY.pathTop + 10;
+    const arteTop = TODAY.pathBottom - 36;
     const cardCTop = TODAY.personaCY - 52;
     const cardATop = TODAY.personaAY - 52;
 
@@ -231,16 +259,29 @@
   }
 
   function colBox(i) {
-    return { x: STAGE_X[i] - COL_W / 2 - 32, y: TODAY_TOP - 4, w: COL_W + 64, h: TODAY_H + 8 };
+    const x = 16;
+    const w = STAGE_X[i] + COL_W / 2 + 56 - x;
+    return { x, y: TODAY_TOP + PANEL_INSET - 8, w, h: TODAY_H - PANEL_INSET * 2 + 16 };
   }
 
   function tourShot(step) {
-    const full = { x: 180, y: TODAY_TOP - 16, w: STAGE_X[7] + 220, h: FS_TOP + FS_H - TODAY_TOP + 24 };
-    const fsWide = { x: 160, y: FS_TOP - 12, w: BRANCH_X[4] + 200, h: FS_H + 24 };
+    const capBottom = 72;
+    const full = {
+      x: PANEL_INSET + LANE_RAIL_W - 8,
+      y: TODAY_TOP + PANEL_INSET - 12,
+      w: STAGE_X[7] + 280 - (PANEL_INSET + LANE_RAIL_W),
+      h: FS_TOP + FS_H - TODAY_TOP - PANEL_INSET - capBottom,
+    };
+    const fsWide = {
+      x: 12,
+      y: FS_TOP + PANEL_INSET - 4,
+      w: BRANCH_X[4] + 240,
+      h: FS_H - PANEL_INSET * 2 - 20,
+    };
     switch (step.id) {
       case "overview":
       case "compare":
-        return { box: full, pad: 26, ms: 880, solo: false };
+        return { box: full, pad: 32, ms: 880, solo: false };
       case "personas":
         return { box: { x: 0, y: TODAY_TOP, w: 620, h: MAP_H - TODAY_TOP }, pad: 32, ms: 820, solo: true };
       case "pause-15d":
@@ -254,7 +295,7 @@
         };
       case "fs-intro":
       case "fs-window":
-        return { box: fsWide, pad: 28, ms: 860, solo: false };
+        return { box: fsWide, pad: 40, ms: 860, solo: false };
       case "fs-settle":
         return {
           box: { x: BRANCH_X[2] - 360, y: FS_TOP - 8, w: 880, h: FS_H + 16 },
@@ -273,7 +314,7 @@
   function frRevealForStep(step) {
     if (step.id === "overview" || step.id === "compare" || step.id === "pause-15d") return 99;
     if (step.track === "firstStep") return 99;
-    if (step.stage != null) return step.stage + 1;
+    if (step.id.startsWith("today-")) return 99;
     if (step.id === "personas") return 99;
     return 99;
   }
@@ -298,10 +339,10 @@
   world.style.height = `${MAP_H}px`;
 
   const camera = window.JourneyCamera(viewport, world, { w: MAP_W, h: MAP_H }, {
-    left: 16,
-    top: 56,
-    right: 16,
-    bottom: 16,
+    left: 20,
+    top: 72,
+    right: 20,
+    bottom: 128,
   });
 
   let stepIndex = 0;
@@ -323,8 +364,18 @@
       const len = +el.dataset.len;
       const full = value >= 90;
       const vis = on && full ? 1 : on ? Math.min(1, Math.max(0, value - idx)) : 0;
-      el.setAttribute("stroke-dasharray", full ? "none" : `${len * vis} ${len}`);
-      el.style.opacity = on ? "1" : "0.06";
+      if (!on || vis <= 0.02) {
+        el.style.opacity = "0";
+        el.setAttribute("stroke-dasharray", `0 ${len}`);
+        return;
+      }
+      if (full || vis >= 0.98) {
+        el.setAttribute("stroke-dasharray", "none");
+        el.style.opacity = "1";
+        return;
+      }
+      el.setAttribute("stroke-dasharray", `${len * vis} ${len}`);
+      el.style.opacity = "1";
     });
     world.querySelectorAll(".fr-fill").forEach((el) => {
       const isToday = el.classList.contains("fill-tc") || el.classList.contains("fill-ta");
@@ -376,8 +427,8 @@
 
     const showInt = step.id === "fs-window";
     world.querySelectorAll(".intervention-card").forEach((el) => el.classList.toggle("is-hidden", !showInt));
-    world.querySelectorAll(".branch-label").forEach((el) => {
-      el.style.visibility = showInt ? "hidden" : "visible";
+    world.querySelectorAll(".int-connector").forEach((el) => {
+      el.classList.toggle("is-hidden-line", !showInt);
     });
     document.getElementById("branch-settle-note").classList.toggle("is-hidden", step.id !== "fs-settle");
 
