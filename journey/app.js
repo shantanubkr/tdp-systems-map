@@ -2,19 +2,27 @@
   const D = window.JOURNEY_DATA;
   const INK = "#470008";
   const RED = "#75080e";
+  const AFTER = "#6d7562";
   const MUTE = "#5b5e29";
 
-  const MAP_W = 3000;
-  const MAP_H = 1520;
   const STAGE_N = 8;
-  const STAGE_X = [260, 590, 920, 1250, 1580, 1910, 2240, 2570];
-  const BRANCH_X = [1080, 1300, 1520, 1740, 1960];
-  const BRANCH_Y = 820;
-  const COL_W = 300;
-  const PATH_Y = 600;
+  const COL_W = 310;
+  const STAGE_X = Array.from({ length: STAGE_N }, (_, i) => 300 + i * 320);
+  const BRANCH_X = [920, 1240, 1560, 1880, 2120];
 
-  const C_BAND = { top: 80, bottom: 300 };
-  const A_BAND = { top: 1080, bottom: 1300 };
+  const MAP_W = 2880;
+  const MAP_H = 1540;
+  const TODAY_TOP = 48;
+  const TODAY_H = 760;
+  const FS_TOP = 840;
+  const FS_H = 660;
+
+  const T_PATH = TODAY_TOP + 400;
+  const FS_BRANCH = FS_TOP + 300;
+  const FS_INTERV_Y = FS_TOP + 118;
+  const FS_LABEL_Y = FS_BRANCH + 44;
+
+  const FR_AMP = 1.75;
 
   function esc(s) {
     return String(s)
@@ -23,73 +31,101 @@
       .replace(/"/g, "&quot;");
   }
 
-  function frY(band, v) {
+  function stretch(v) {
     const t = Math.max(0, Math.min(1, v));
-    return band.bottom - t * (band.bottom - band.top);
+    return Math.max(0, Math.min(1, 0.5 + (t - 0.5) * FR_AMP));
   }
 
-  function todayPoints(which) {
-    const band = which === "c" ? C_BAND : A_BAND;
-    const vals =
-      which === "c" ? D.complainant.frustrationToday : D.accused.frustrationToday;
-    return vals.map((v, i) => ({ x: STAGE_X[i], y: frY(band, v), v }));
+  function frY(top, bottom, v) {
+    const vv = stretch(v);
+    return bottom - vv * (bottom - top);
   }
 
-  function firstStepPoints(which) {
-    const band = which === "c" ? C_BAND : A_BAND;
+  function bandToday(which) {
+    return which === "c"
+      ? { top: TODAY_TOP + 56, bottom: TODAY_TOP + 248 }
+      : { top: TODAY_TOP + 508, bottom: TODAY_TOP + 700 };
+  }
+
+  function bandFs(which) {
+    return which === "c"
+      ? { top: FS_TOP + 52, bottom: FS_TOP + 220 }
+      : { top: FS_TOP + 462, bottom: FS_TOP + 630 };
+  }
+
+  function todayPts(which) {
+    const b = bandToday(which);
+    const vals = which === "c" ? D.complainant.frustrationToday : D.accused.frustrationToday;
+    return vals.map((v, i) => ({ x: STAGE_X[i], y: frY(b.top, b.bottom, v) }));
+  }
+
+  function fsPts(which) {
+    const b = bandFs(which);
     const vals =
-      which === "c"
-        ? D.complainant.frustrationFirstStep
-        : D.accused.frustrationFirstStep;
+      which === "c" ? D.complainant.frustrationFirstStep : D.accused.frustrationFirstStep;
     const pts = [];
-    for (let i = 0; i < 3; i++) {
-      pts.push({ x: STAGE_X[i], y: frY(band, vals[i]), v: vals[i] });
-    }
+    for (let i = 0; i < 3; i++) pts.push({ x: STAGE_X[i], y: frY(b.top, b.bottom, vals[i]) });
     for (let j = 0; j < 4; j++) {
       const vi = 3 + j;
-      if (vi >= vals.length) break;
-      pts.push({ x: BRANCH_X[j], y: frY(band, vals[vi]), v: vals[vi] });
+      if (vi < vals.length) pts.push({ x: BRANCH_X[j], y: frY(b.top, b.bottom, vals[vi]) });
     }
     return pts;
   }
 
-  function buildFrSvg(which, track) {
-    const pts = track === "today" ? todayPoints(which) : firstStepPoints(which);
-    const band = which === "c" ? C_BAND : A_BAND;
-    const floor = band.bottom;
+  function frLayer(pts, track, which, stroke, sw) {
+    const floor = which === "c" ? (track === "today" ? bandToday("c").bottom : bandFs("c").bottom) : track === "today" ? bandToday("a").bottom : bandFs("a").bottom;
     const cls = `fr-${track}-${which}`;
-    const dLine = pts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
-    const dFill = `${dLine} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
+    const d = pts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
+    const dFill = `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
     let segs = "";
     for (let i = 0; i < pts.length - 1; i++) {
       const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-      const w = track === "today" ? 8 : 7;
-      segs += `<line class="fr-seg ${cls}" data-track="${track}" data-which="${which}" data-idx="${i}" data-len="${len}" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${RED}" stroke-width="${w}" stroke-linecap="butt" filter="url(#ink-rough)"/>`;
+      segs += `<line class="fr-seg ${cls}" data-track="${track}" data-idx="${i}" data-len="${len}" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="butt" filter="url(#ink-rough)"/>`;
     }
     const dots = pts
       .map(
         (p, i) =>
-          `<circle class="fr-dot ${cls}" data-track="${track}" data-which="${which}" data-idx="${i}" cx="${p.x}" cy="${p.y}" r="11" fill="${RED}" stroke="${INK}" stroke-width="3"/>`
+          `<circle class="fr-dot ${cls}" data-track="${track}" data-idx="${i}" cx="${p.x}" cy="${p.y}" r="10" fill="${stroke}" stroke="${INK}" stroke-width="2.5"/>`
       )
       .join("");
-    return { dFill, segs, dots, pts, cls };
+    return { dFill, segs, dots };
+  }
+
+  function stageTitleHtml(label) {
+    const parts = {
+      "Accused appears, gets bail": ["Accused appears,", "gets bail"],
+      "Hearings and trial": ["Hearings and", "trial"],
+      "Judgment or settlement": ["Judgment or", "settlement"],
+    };
+    if (parts[label]) return parts[label].map(esc).join("<br/>");
+    const words = label.split(" ");
+    if (words.length > 3) {
+      const mid = Math.ceil(words.length / 2);
+      return esc(words.slice(0, mid).join(" ")) + "<br/>" + esc(words.slice(mid).join(" "));
+    }
+    return esc(label);
   }
 
   function buildMapHtml() {
-    const cT = buildFrSvg("c", "today");
-    const aT = buildFrSvg("a", "today");
-    const cF = buildFrSvg("c", "firstStep");
-    const aF = buildFrSvg("a", "firstStep");
+    const cT = frLayer(todayPts("c"), "today", "c", RED, 10);
+    const aT = frLayer(todayPts("a"), "today", "a", RED, 10);
+    const cF = frLayer(fsPts("c"), "firstStep", "c", AFTER, 8);
+    const aF = frLayer(fsPts("a"), "firstStep", "a", AFTER, 8);
     let s = "";
 
-    s += `<svg class="edges-svg" width="${MAP_W}" height="${MAP_H}" viewBox="0 0 ${MAP_W} ${MAP_H}" xmlns="http://www.w3.org/2000/svg">
+    s += `<div class="row-panel today-panel" style="top:${TODAY_TOP}px;height:${TODAY_H}px"></div>`;
+    s += `<div class="row-panel fs-panel" style="top:${FS_TOP}px;height:${FS_H}px"></div>`;
+    s += `<h2 class="row-heading before-heading" style="top:${TODAY_TOP + 12}px">Before (Today)</h2>`;
+    s += `<h2 class="row-heading after-heading" style="top:${FS_TOP + 12}px">After (With First Step)</h2>`;
+
+    s += `<svg class="edges-svg" width="${MAP_W}" height="${MAP_H}">
       <defs>
         <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
-          <line x1="0" y1="0" x2="0" y2="8" stroke="${INK}" stroke-width="1" opacity="0.14"/>
+          <line x1="0" y1="0" x2="0" y2="8" stroke="${INK}" stroke-width="1" opacity="0.12"/>
         </pattern>
-        <filter id="ink-rough" x="-4%" y="-4%" width="108%" height="108%">
+        <filter id="ink-rough">
           <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3" result="n"/>
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="2" xChannelSelector="R" yChannelSelector="G"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.8"/>
         </filter>
         <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
           <path d="M0,0 L8,4 L0,8 Z" fill="${INK}"/>
@@ -97,170 +133,123 @@
       </defs>`;
 
     for (let i = 0; i < STAGE_N - 1; i++) {
-      s += `<line class="path-today" x1="${STAGE_X[i] + 28}" y1="${PATH_Y}" x2="${STAGE_X[i + 1] - 28}" y2="${PATH_Y}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
+      s += `<line class="path-today" x1="${STAGE_X[i] + 26}" y1="${T_PATH}" x2="${STAGE_X[i + 1] - 26}" y2="${T_PATH}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
     }
-    s += `<path class="path-loop" d="M ${STAGE_X[5] + 28} ${PATH_Y} L ${STAGE_X[6] - 28} ${PATH_Y} L ${STAGE_X[7] - 28} ${PATH_Y}" fill="none" stroke="${MUTE}" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arr)"/>`;
-    s += `<path class="path-loop-arc" d="M ${STAGE_X[7] - 10} ${PATH_Y + 20} Q ${STAGE_X[6]} ${PATH_Y + 120} ${STAGE_X[6] - 28} ${PATH_Y + 4}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
+    s += `<path d="M ${STAGE_X[6] - 26} ${T_PATH + 70} Q ${STAGE_X[6]} ${T_PATH + 130} ${STAGE_X[7] - 26} ${T_PATH + 8}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
 
-    s += `<path class="path-branch" d="M ${STAGE_X[2]} ${PATH_Y} L ${STAGE_X[2]} ${BRANCH_Y} L ${BRANCH_X[0]} ${BRANCH_Y}" fill="none" stroke="${INK}" stroke-width="3" stroke-dasharray="12 8"/>`;
+    s += `<path class="path-branch" d="M ${STAGE_X[2]} ${T_PATH} L ${STAGE_X[2]} ${FS_BRANCH - 60} L ${BRANCH_X[0]} ${FS_BRANCH}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
     for (let i = 0; i < BRANCH_X.length - 1; i++) {
-      s += `<line class="path-branch" x1="${BRANCH_X[i] + 26}" y1="${BRANCH_Y}" x2="${BRANCH_X[i + 1] - 26}" y2="${BRANCH_Y}" stroke="${INK}" stroke-width="3" stroke-dasharray="12 8" marker-end="url(#arr)"/>`;
+      s += `<line class="path-branch" x1="${BRANCH_X[i] + 22}" y1="${FS_BRANCH}" x2="${BRANCH_X[i + 1] - 22}" y2="${FS_BRANCH}" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7" marker-end="url(#arr)"/>`;
     }
 
-    const fills = [
-      [cT, "today-c"],
-      [aT, "today-a"],
-      [cF, "fs-c"],
-      [aF, "fs-a"],
-    ];
-    fills.forEach(([layer, id]) => {
-      s += `<path class="fr-fill" id="fill-${id}" d="${layer.dFill}" fill="url(#hatch)" opacity="0.5"/>`;
+    [[cT, "tc"], [aT, "ta"], [cF, "fc"], [aF, "fa"]].forEach(([L, id]) => {
+      s += `<path class="fr-fill fill-${id}" d="${L.dFill}" fill="url(#hatch)" opacity="0.45"/>`;
     });
     s += cT.segs + aT.segs + cF.segs + aF.segs + cT.dots + aT.dots + cF.dots + aF.dots;
     s += `</svg>`;
 
-    s += `<div class="fr-scale map-layer" aria-hidden="true">
-      <span>Very frustrated</span>
-      <div class="bar"></div>
-      <span>Calm</span>
-      <span class="fr-note">Illustrative, not measured</span>
-    </div>`;
+    s += `<div class="fr-scale"><span>Very frustrated</span><div class="bar"></div><span>Calm</span><span class="fr-note">Illustrative, not measured</span></div>`;
 
-    s += `<div class="track-label today-label" style="left:120px;top:${PATH_Y - 8}px">Today</div>`;
-    s += `<div class="track-label fs-label" style="left:1080px;top:${BRANCH_Y - 36}px">With First Step</div>`;
+    function lanePersona(which, row) {
+      const p = which === "c" ? D.complainant : D.accused;
+      const top = row === "today" ? (which === "c" ? TODAY_TOP + 88 : TODAY_TOP + 536) : which === "c" ? FS_TOP + 84 : FS_TOP + 494;
+      const allies =
+        row === "today"
+          ? `<div class="persona-allies is-hidden-allies">${p.allies
+              .map((a) => `<span class="lptag ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
+              .join("")}</div>`
+          : "";
+      return `<div class="lane-persona" data-row="${row}" data-which="${which}" style="top:${top}px">
+        <img src="./${p.image}" alt="" />
+        <span class="lane-name">${esc(p.title)}</span>${allies}
+      </div>`;
+    }
+    s += lanePersona("c", "today") + lanePersona("a", "today");
+    s += lanePersona("c", "fs") + lanePersona("a", "fs");
 
-    s += `<div id="persona-rail" class="persona-rail map-layer is-hidden">
-      <div class="persona-block complainant">
-        <img src="./${D.complainant.image}" alt="" />
-        <h2>${esc(D.complainant.title)}</h2>
-        <div class="persona-allies">${D.complainant.allies
-          .map((a) => `<span class="lptag">${esc(a.label)}</span>`)
-          .join("")}</div>
-      </div>
-      <div class="persona-block accused">
-        <img src="./${D.accused.image}" alt="" />
-        <h2>${esc(D.accused.title)}</h2>
-        <div class="persona-allies">${D.accused.allies
-          .map((a) => `<span class="lptag lav">${esc(a.label)}</span>`)
-          .join("")}</div>
-      </div>
-    </div>`;
-
-    s += `<div id="neutral-row" class="neutral-row map-layer is-hidden">${D.neutral
+    s += `<div id="neutral-row" class="neutral-row is-hidden">${D.neutral
       .map((n) => `<span class="lptag mint">${esc(n.label)}</span>`)
       .join("")}</div>`;
 
-    s += `<div class="sticky-note" id="sticky-0" style="left:${STAGE_X[2] - 120}px;top:108px;transform:rotate(-2deg)">${D.stickies[0].lines.map(esc).join("<br/>")}</div>`;
-    s += `<div class="sticky-note" id="sticky-1" style="left:${STAGE_X[6] - 80}px;top:${PATH_Y + 52}px;transform:rotate(1deg)">${D.stickies[1].lines.map(esc).join("<br/>")}</div>`;
+    s += `<div class="sticky-note" id="sticky-0" style="left:${STAGE_X[2] - 100}px;top:${TODAY_TOP + 68}px">${D.stickies[0].lines.map(esc).join("<br/>")}</div>`;
+    s += `<div class="sticky-note" id="sticky-1" style="left:${STAGE_X[6] + 40}px;top:${T_PATH + 88}px">${D.stickies[1].lines.map(esc).join("<br/>")}</div>`;
+
+    s += `<div class="intervention-card is-hidden" id="int-pack" style="left:${BRANCH_X[0] - 130}px;top:${FS_INTERV_Y}px"><strong>${esc(D.branch.nodes[0].label)}</strong></div>`;
+    D.interventions.forEach((x, i) => {
+      s += `<div class="intervention-card is-hidden" data-int="${x.id}" style="left:${BRANCH_X[i + 1] - 130}px;top:${FS_INTERV_Y}px"><strong>${esc(x.label)}</strong></div>`;
+    });
 
     D.branch.nodes.forEach((node, i) => {
-      s += `<div class="branch-node" data-bn="${i}" style="left:${BRANCH_X[i] - 18}px;top:${BRANCH_Y - 18}px"><span></span></div>`;
-      s += `<p class="branch-label" data-bn="${i}" style="left:${BRANCH_X[i]}px;top:${BRANCH_Y + 36}px">${esc(node.label)}</p>`;
+      s += `<div class="branch-node" style="left:${BRANCH_X[i] - 16}px;top:${FS_BRANCH - 16}px"></div>`;
+      s += `<p class="branch-label" style="left:${BRANCH_X[i]}px;top:${FS_LABEL_Y}px">${stageTitleHtml(node.label)}</p>`;
     });
-    s += `<p class="branch-note map-layer is-hidden" id="branch-settle-note" style="left:${BRANCH_X[4] - 140}px;top:${BRANCH_Y + 88}px">${esc(D.branch.settlementNote)}</p>`;
-
-    s += D.interventions
-      .map((x, i) => {
-        const top = 200 + i * 118;
-        return `<div class="intervention-card is-hidden" data-int="${x.id}" style="left:360px;top:${top}px"><strong>${esc(x.label)}</strong></div>`;
-      })
-      .join("");
+    s += `<p class="branch-note is-hidden" id="branch-settle-note" style="left:${BRANCH_X[4] - 150}px;top:${FS_LABEL_Y + 56}px">${esc(D.branch.settlementNote)}</p>`;
 
     for (let i = 0; i < STAGE_N; i++) {
       const left = STAGE_X[i] - COL_W / 2;
       const cq = D.complainant.quotes[i];
       const aq = D.accused.quotes[i];
-      const cExtra = cq.kind === "first-step" ? " first-step" : "";
-      const aExtra = aq.kind === "first-step" ? " first-step" : "";
-      s += `<div class="stage-col" data-stage="${i}" style="left:${left}px">
-        <h3 class="stage-name">${esc(D.timeline[i])}</h3>
-        <button type="button" class="pn" data-stage="${i}" aria-label="${esc(D.timeline[i])}"></button>
+      s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${TODAY_TOP}px;height:${TODAY_H}px">
+        <h3 class="stage-name">${stageTitleHtml(D.timeline[i])}</h3>
+        <button type="button" class="pn" data-stage="${i}"></button>
         <p class="stage-artefact">${esc(D.artefacts[i].main)}</p>
-        <div class="card complainant${cExtra}">${esc(cq.text)}</div>
-        <div class="card accused${aExtra}">${esc(aq.text)}</div>
+        <div class="card complainant${cq.kind === "first-step" ? " first-step" : ""} quote-card" data-quote="c">${esc(cq.text)}</div>
+        <div class="card accused${aq.kind === "first-step" ? " first-step" : ""} quote-card" data-quote="a">${esc(aq.text)}</div>
       </div>`;
     }
-
     return s;
   }
 
   function colBox(i) {
-    return {
-      x: STAGE_X[i] - COL_W / 2 - 28,
-      y: 36,
-      w: COL_W + 56,
-      h: MAP_H - 72,
-    };
+    return { x: STAGE_X[i] - COL_W / 2 - 32, y: TODAY_TOP - 8, w: COL_W + 64, h: TODAY_H + 16 };
   }
 
   function tourShot(step) {
-    const full = { x: 0, y: 20, w: MAP_W, h: MAP_H - 40 };
+    const full = { x: 180, y: TODAY_TOP - 20, w: STAGE_X[7] + 200, h: MAP_H - TODAY_TOP };
+    const todayWide = { x: 160, y: TODAY_TOP - 12, w: STAGE_X[7] + 140, h: TODAY_H + 24 };
+    const fsWide = { x: 160, y: FS_TOP - 16, w: BRANCH_X[4] + 200, h: FS_H + 32 };
     switch (step.id) {
       case "overview":
         return { box: full, pad: 28, ms: 880, solo: false };
       case "compare":
         return { box: full, pad: 24, ms: 960, solo: false };
       case "personas":
-        return { box: { x: 0, y: 48, w: 520, h: MAP_H - 96 }, pad: 40, ms: 860, solo: true };
+        return { box: { x: 0, y: TODAY_TOP, w: 560, h: MAP_H - TODAY_TOP }, pad: 36, ms: 860, solo: true };
       case "pause-15d":
-        return { box: colBox(2), pad: 34, ms: 820, solo: true };
+        return { box: colBox(2), pad: 32, ms: 820, solo: true };
       case "today-6":
         return {
-          box: {
-            x: STAGE_X[5] - COL_W / 2 - 40,
-            y: 36,
-            w: STAGE_X[7] - STAGE_X[5] + COL_W + 80,
-            h: MAP_H - 72,
-          },
-          pad: 36,
+          box: { x: STAGE_X[5] - COL_W, y: TODAY_TOP - 8, w: STAGE_X[7] - STAGE_X[5] + COL_W * 2, h: TODAY_H + 16 },
+          pad: 32,
           ms: 860,
           solo: true,
         };
       case "fs-intro":
-        return {
-          box: { x: STAGE_X[0] - 80, y: 36, w: BRANCH_X[2] + 200, h: MAP_H - 72 },
-          pad: 32,
-          ms: 900,
-          solo: false,
-        };
+        return { box: fsWide, pad: 30, ms: 900, solo: false };
       case "fs-window":
-        return {
-          box: { x: STAGE_X[1] - 60, y: 36, w: BRANCH_X[3] + 220, h: MAP_H - 72 },
-          pad: 32,
-          ms: 880,
-          solo: false,
-        };
+        return { box: fsWide, pad: 28, ms: 880, solo: false };
       case "fs-settle":
         return {
-          box: { x: BRANCH_X[2] - 280, y: 36, w: 920, h: MAP_H - 72 },
-          pad: 36,
+          box: { x: BRANCH_X[2] - 360, y: FS_TOP - 12, w: 880, h: FS_H + 24 },
+          pad: 32,
           ms: 860,
           solo: true,
         };
       default:
-        if (step.id && step.id.startsWith("today-") && step.stage != null) {
-          return { box: colBox(step.stage), pad: 34, ms: 780, solo: true };
+        if (step.id.startsWith("today-") && step.stage != null) {
+          return { box: colBox(step.stage), pad: 32, ms: 780, solo: true };
         }
-        return { box: full, pad: 32, ms: 860, solo: false };
+        return { box: full, pad: 28, ms: 860, solo: false };
     }
   }
 
   function frRevealForStep(step) {
-    if (step.id === "overview") return 1.2;
+    if (step.id === "overview") return 1;
     if (step.id === "compare") return 8;
-    if (step.track === "firstStep") {
-      if (step.id === "fs-settle") return 6;
-      return 5;
-    }
-    if (step.stage != null) return step.stage + 1.05;
-    if (step.id === "personas") return 2;
+    if (step.track === "firstStep") return step.id === "fs-settle" ? 6 : 5;
+    if (step.stage != null) return step.stage + 1;
+    if (step.id === "personas") return 1.5;
     return 8;
-  }
-
-  function activeTrack(step) {
-    if (step.track === "firstStep") return "firstStep";
-    if (step.track === "compare") return "both";
-    return "today";
   }
 
   const viewport = document.getElementById("viewport");
@@ -268,92 +257,97 @@
   world.style.width = `${MAP_W}px`;
   world.style.height = `${MAP_H}px`;
 
-  const camera = window.JourneyCamera(
-    viewport,
-    world,
-    { w: MAP_W, h: MAP_H },
-    { left: 16, top: 72, right: 16, bottom: 16 }
-  );
+  const camera = window.JourneyCamera(viewport, world, { w: MAP_W, h: MAP_H }, {
+    left: 16,
+    top: 56,
+    right: 16,
+    bottom: 16,
+  });
 
   let stepIndex = 0;
   let frReveal = 0;
   let navLock = false;
 
-  function applyFrReveal(value, trackMode) {
+  function trackMode(step) {
+    if (step.id === "compare") return "both";
+    if (step.track === "firstStep") return "firstStep";
+    return "today";
+  }
+
+  function applyFrReveal(value, mode) {
     frReveal = value;
     world.querySelectorAll(".fr-seg").forEach((el) => {
       const tr = el.dataset.track;
-      const show =
-        trackMode === "both" || (trackMode === "today" && tr === "today") || (trackMode === "firstStep" && tr === "firstStep");
+      const on = mode === "both" || mode === tr;
       const idx = +el.dataset.idx;
       const len = +el.dataset.len;
-      const vis = show ? Math.min(1, Math.max(0, value - idx)) : 0;
+      const vis = on ? Math.min(1, Math.max(0, value - idx)) : 0;
       el.setAttribute("stroke-dasharray", `${len * vis} ${len}`);
-      el.style.opacity = trackMode === "both" && tr === "firstStep" ? "0.85" : "1";
+      el.style.opacity = mode === "both" && tr === "firstStep" ? "0.92" : on ? "1" : "0.08";
     });
     world.querySelectorAll(".fr-dot").forEach((el) => {
-      const tr = el.dataset.track;
+      const tr = el.classList.contains("fr-today-c") || el.classList.contains("fr-today-a") ? "today" : "firstStep";
       const idx = +el.dataset.idx;
-      const show = trackMode === "both" || trackMode === tr;
-      el.style.opacity = show && value >= idx + 0.12 ? "1" : "0.12";
+      const on = mode === "both" || mode === tr;
+      el.style.opacity = on && value >= idx + 0.1 ? "1" : "0.1";
+    });
+    world.querySelectorAll(".fr-fill").forEach((el) => {
+      el.style.opacity = mode === "both" ? "0.4" : el.classList.contains("fill-tc") || el.classList.contains("fill-ta") ? (mode === "today" ? "0.45" : "0.06") : mode === "firstStep" ? "0.4" : "0.06";
     });
   }
 
   function applyStepLayers(step) {
-    const track = activeTrack(step);
+    const mode = trackMode(step);
+    const wide = ["overview", "compare", "fs-intro", "fs-window"].includes(step.id);
     let focus = -1;
     if (step.id === "pause-15d") focus = 2;
     else if (step.id.startsWith("today-") && step.stage != null) focus = step.stage;
-    const wide =
-      step.id === "overview" || step.id === "compare" || step.id === "fs-intro" || step.id === "fs-window";
 
-    world.querySelector(".today-label").style.opacity = track === "firstStep" && step.id !== "compare" ? "0.35" : "1";
-    world.querySelector(".fs-label").style.opacity =
-      track === "today" && !["overview", "compare", "fs-intro", "fs-window", "fs-settle"].includes(step.id)
-        ? "0.25"
-        : "1";
-
-    document.getElementById("persona-rail").classList.toggle("is-hidden", step.id !== "personas");
     document.getElementById("neutral-row").classList.toggle("is-hidden", step.id !== "overview");
+    document.querySelectorAll(".persona-allies").forEach((el) => {
+      el.classList.toggle("show-allies", step.id === "personas");
+    });
 
     world.querySelectorAll(".stage-col").forEach((col) => {
       const st = +col.dataset.stage;
       let on = wide;
-      if (!on && focus >= 0) on = st === focus;
       if (!on && step.id === "today-6") on = st >= 5 && st <= 7;
-      if (!on && step.id.startsWith("today-")) on = st === step.stage;
+      else if (!on && focus >= 0) on = st === focus;
       col.classList.toggle("dim", !on);
+    });
+
+    world.querySelectorAll(".quote-card").forEach((card) => {
+      const col = card.closest(".stage-col");
+      const st = +col.dataset.stage;
+      const show = focus >= 0 && st === focus;
+      card.classList.toggle("quote-show", show);
+    });
+
+    world.querySelectorAll(".today-panel, .path-today, .before-heading").forEach((el) => {
+      el.style.opacity = mode === "firstStep" && step.id !== "compare" ? "0.35" : "1";
+    });
+    world.querySelectorAll(".fs-panel, .path-branch, .after-heading, .branch-label, .branch-node").forEach((el) => {
+      const showFs = mode === "firstStep" || step.id === "compare" || step.id === "overview";
+      el.style.opacity = showFs ? "1" : "0.2";
     });
 
     document.getElementById("sticky-0").style.visibility =
       step.id === "pause-15d" || step.id === "overview" || step.id === "compare" ? "visible" : "hidden";
     document.getElementById("sticky-1").style.visibility =
-      step.id === "today-6" || step.id === "today-7" || step.id === "overview" || step.id === "compare"
-        ? "visible"
-        : "hidden";
+      ["today-6", "today-7", "overview", "compare"].includes(step.id) ? "visible" : "hidden";
 
-    world.querySelectorAll(".intervention-card").forEach((el) => {
-      el.classList.toggle("is-hidden", step.id !== "fs-window");
+    const showInt = step.id === "fs-window";
+    world.querySelectorAll(".intervention-card").forEach((el) => el.classList.toggle("is-hidden", !showInt));
+    world.querySelectorAll(".branch-label").forEach((el) => {
+      el.style.visibility = showInt ? "hidden" : "visible";
     });
     document.getElementById("branch-settle-note").classList.toggle("is-hidden", step.id !== "fs-settle");
-
-    world.querySelectorAll(".path-today").forEach((el) => {
-      el.style.opacity = track === "firstStep" && step.id !== "compare" ? "0.2" : "1";
-    });
-    world.querySelectorAll(".path-branch").forEach((el) => {
-      el.style.opacity = track === "today" && !["overview", "compare"].includes(step.id) ? "0.15" : "1";
-    });
 
     document.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.classList.toggle("on", +btn.dataset.index === stepIndex);
     });
 
-    applyFrReveal(frReveal, track === "both" ? "both" : track);
-  }
-
-  function syncNavButtons() {
-    document.getElementById("btn-back").disabled = navLock || stepIndex === 0;
-    document.getElementById("btn-next").disabled = navLock || stepIndex === D.presentation.length - 1;
+    applyFrReveal(frReveal, mode);
   }
 
   function renderMap() {
@@ -361,16 +355,12 @@
     world.querySelectorAll(".pn").forEach((n) => {
       n.addEventListener("click", (e) => {
         e.stopPropagation();
-        const st = +n.dataset.stage;
-        const idx = D.presentation.findIndex((p) => p.id === `today-${st}`);
+        const idx = D.presentation.findIndex((p) => p.id === `today-${n.dataset.stage}`);
         if (idx >= 0) goStep(idx, true);
       });
     });
-    world.querySelectorAll(".fr-seg").forEach((el) => {
-      el.setAttribute("stroke-dasharray", `0 ${el.dataset.len}`);
-    });
+    world.querySelectorAll(".fr-seg").forEach((el) => el.setAttribute("stroke-dasharray", `0 ${el.dataset.len}`));
     buildJumpNav();
-    applyFrReveal(0, "today");
   }
 
   function buildJumpNav() {
@@ -378,20 +368,22 @@
     const items = [
       { label: "Overview", idx: 0 },
       { label: "People", idx: 1 },
-      ...D.timeline.map((t, i) => ({ label: t.split(" ")[0], idx: 2 + i })),
-      { label: "15d pause", idx: D.presentation.findIndex((p) => p.id === "pause-15d") },
-      { label: "First Step", idx: D.presentation.findIndex((p) => p.id === "fs-intro") },
-      { label: "Compare", idx: D.presentation.length - 1 },
+      ...D.timeline.map((_, i) => ({ label: String(i + 1), idx: 2 + i })),
+      { label: "15d", idx: 10 },
+      { label: "FS", idx: 11 },
+      { label: "Compare", idx: 14 },
     ];
     nav.innerHTML = items
-      .map(
-        (it) =>
-          `<button type="button" class="jump-chip" data-index="${it.idx}">${esc(it.label)}</button>`
-      )
+      .map((it) => `<button type="button" class="jump-chip" data-index="${it.idx}">${esc(it.label)}</button>`)
       .join("");
     nav.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.addEventListener("click", () => goStep(+btn.dataset.index, true));
     });
+  }
+
+  function syncNavButtons() {
+    document.getElementById("btn-back").disabled = navLock || stepIndex === 0;
+    document.getElementById("btn-next").disabled = navLock || stepIndex === D.presentation.length - 1;
   }
 
   function highlightStepUi(step) {
@@ -409,18 +401,18 @@
     const shot = tourShot(step);
     const frFrom = frReveal;
     const frTo = frRevealForStep(step);
-    const track = activeTrack(step);
+    const mode = trackMode(step);
     navLock = true;
     syncNavButtons();
     highlightStepUi(step);
     camera.flyToBox(shot.box, shot.pad, shot.ms, shot.solo, (e) => {
-      applyFrReveal(frFrom + (frTo - frFrom) * e, track === "both" ? "both" : track);
+      applyFrReveal(frFrom + (frTo - frFrom) * e, mode);
       if (e >= 1) {
         navLock = false;
         syncNavButtons();
       }
     });
-    applyFrReveal(frFrom, track === "both" ? "both" : track);
+    applyFrReveal(frFrom, mode);
   }
 
   document.getElementById("btn-back").addEventListener("click", () => goStep(stepIndex - 1, true));
@@ -439,28 +431,18 @@
   });
 
   let drag = null;
-  viewport.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      camera.stop();
-      navLock = false;
-      const r = viewport.getBoundingClientRect();
-      const mx = e.clientX - r.left;
-      const my = e.clientY - r.top;
-      const a = camera.getState();
-      const zoom = Math.exp(
-        -Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1))) * 0.002
-      );
-      const k = Math.max(0.04, Math.min(1.5, a.k * zoom));
-      camera.setState({
-        k,
-        x: mx - (mx - a.x) * (k / a.k),
-        y: my - (my - a.y) * (k / a.k),
-      });
-    },
-    { passive: false }
-  );
+  viewport.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camera.stop();
+    navLock = false;
+    const r = viewport.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    const a = camera.getState();
+    const zoom = Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1))) * 0.002);
+    const k = Math.max(0.04, Math.min(1.5, a.k * zoom));
+    camera.setState({ k, x: mx - (mx - a.x) * (k / a.k), y: my - (my - a.y) * (k / a.k) });
+  }, { passive: false });
 
   viewport.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest(".pn")) return;
@@ -473,11 +455,7 @@
   viewport.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const a = camera.getState();
-    camera.setState({
-      ...a,
-      x: drag.tx + (e.clientX - drag.x),
-      y: drag.ty + (e.clientY - drag.y),
-    });
+    camera.setState({ ...a, x: drag.tx + (e.clientX - drag.x), y: drag.ty + (e.clientY - drag.y) });
   });
   function endDrag(e) {
     if (!drag) return;

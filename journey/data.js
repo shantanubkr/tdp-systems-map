@@ -90,8 +90,11 @@ window.JOURNEY_DATA = {
     { stage: 6, lines: ["Next date,", "again"] },
   ],
   presentation: [
-    { id: "overview", title: "Eight steps today, and a shorter branch with First Step" },
-    { id: "personas", title: "Complainant and accused" },
+    {
+      id: "overview",
+      title: "Two futures: the long road today, and a shorter path with First Step",
+    },
+    { id: "personas", title: "Meet the complainant and the accused" },
     { id: "today-0", title: "Cheque bounces", stage: 0, track: "today" },
     { id: "today-1", title: "Demand notice", stage: 1, track: "today" },
     { id: "today-2", title: "15 days to pay", stage: 2, track: "today" },
