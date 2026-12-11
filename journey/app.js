@@ -11,18 +11,19 @@
   const BRANCH_X = [920, 1240, 1560, 1880, 2120];
 
   const MAP_W = 2860;
-  const MAP_H = 1500;
+  const MAP_H = 1620;
   const TODAY_TOP = 40;
-  const TODAY_H = 700;
+  const TODAY_H = 720;
   const FS_TOP = TODAY_TOP + TODAY_H + 36;
-  const FS_H = 700;
+  const FS_H = 820;
 
   const PANEL_INSET = 40;
   const LANE_RAIL_W = 248;
   const FR_AMP = 1.85;
-  const FR_BULGE = 26;
-  const FR_X0 = () => STAGE_X[0];
-  const FR_X1 = () => STAGE_X[STAGE_N - 1];
+  const FR_BULGE = 22;
+  const FR_PAD = 20;
+  const CARD_H = 76;
+  const INT_NODE = [0, 1, 2, 3];
 
   function esc(s) {
     return String(s)
@@ -31,31 +32,38 @@
       .replace(/"/g, "&quot;");
   }
 
-  function panelLayout(top, h) {
+  function panelLayout(top, h, cardRow) {
     const headH = 42;
-    const pathBlock = 188;
-    const gap = 14;
+    const gap = 12;
+    const pathBlock = 168;
+    const artefactH = 36;
     const bodyTop = top + PANEL_INSET + headH;
     const inner = h - PANEL_INSET * 2 - headH;
-    const frLane = (inner - pathBlock - gap * 2) / 2;
+    const midExtra = artefactH + gap + (cardRow ? cardRow + gap : 0);
+    const frLane = (inner - pathBlock - midExtra - gap * 2) / 2;
     const pathTop = bodyTop + frLane + gap;
+    const pathY = pathTop + 72;
+    const pathBottom = pathTop + pathBlock;
+    const labelY = pathY + 40;
+    const cardY = cardRow ? labelY + 52 + gap : 0;
+    const aTop = cardRow ? cardY + cardRow + gap : pathBottom + artefactH + gap;
     return {
       headTop: top + PANEL_INSET + 2,
       cBand: { top: bodyTop, bottom: pathTop - gap },
       pathTop,
-      pathBlock,
-      pathY: pathTop + pathBlock / 2,
-      pathBottom: pathTop + pathBlock,
-      aBand: { top: pathTop + pathBlock + gap, bottom: pathTop + pathBlock + gap + frLane },
+      pathY,
+      pathBottom,
+      artefactTop: pathY + 30,
+      labelY,
+      cardY,
+      aBand: { top: aTop, bottom: aTop + frLane },
       personaCY: bodyTop + frLane / 2,
-      personaAY: pathTop + pathBlock + frLane / 2,
-      intervY: pathTop - 98,
-      labelY: pathTop + pathBlock / 2 + 52,
+      personaAY: aTop + frLane / 2,
     };
   }
 
-  const TODAY = panelLayout(TODAY_TOP, TODAY_H);
-  const FS = panelLayout(FS_TOP, FS_H);
+  const TODAY = panelLayout(TODAY_TOP, TODAY_H, 0);
+  const FS = panelLayout(FS_TOP, FS_H, CARD_H + 16);
 
   function stretch(v) {
     const t = Math.max(0, Math.min(1, v));
@@ -66,22 +74,41 @@
     return band.bottom - stretch(v) * (band.bottom - band.top);
   }
 
+  function fitBandY(pts, band) {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    pts.forEach((p) => {
+      minY = Math.min(minY, p.y);
+      maxY = Math.max(maxY, p.y);
+    });
+    const lo = band.top + FR_PAD;
+    const hi = band.bottom - FR_PAD;
+    const span = maxY - minY || 1;
+    return pts.map((p) => ({
+      x: p.x,
+      y: hi - ((p.y - minY) / span) * (hi - lo),
+    }));
+  }
+
   function todayPts(which) {
     const band = which === "c" ? TODAY.cBand : TODAY.aBand;
     const vals = which === "c" ? D.complainant.frustrationToday : D.accused.frustrationToday;
-    return vals.map((v, i) => ({ x: STAGE_X[i], y: frY(band, v) }));
+    return fitBandY(
+      pointy(vals.map((v, i) => ({ x: STAGE_X[i], y: frY(band, v) }))),
+      band
+    );
   }
 
   function fsPts(which) {
     const band = which === "c" ? FS.cBand : FS.aBand;
     const vals =
       which === "c" ? D.complainant.frustrationFirstStep : D.accused.frustrationFirstStep;
-    const pts = [];
+    const raw = [];
     for (let j = 0; j < BRANCH_X.length; j++) {
       const vi = 3 + j;
-      if (vi < vals.length) pts.push({ x: BRANCH_X[j], y: frY(band, vals[vi]) });
+      if (vi < vals.length) raw.push({ x: BRANCH_X[j], y: frY(band, vals[vi]) });
     }
-    return pts;
+    return fitBandY(pointy(raw), band);
   }
 
   function pointy(pts) {
@@ -103,8 +130,7 @@
     return out;
   }
 
-  function frLayer(rawPts, track, which, stroke, sw) {
-    const pts = pointy(rawPts);
+  function frLayer(pts, track, which, stroke, sw) {
     const band = which === "c"
       ? track === "today"
         ? TODAY.cBand
@@ -112,16 +138,13 @@
       : track === "today"
         ? TODAY.aBand
         : FS.aBand;
-    const cls = `fr-${track}-${which}`;
+    const cls = `fr-poly fr-${track}-${which}`;
     const floor = band.bottom;
     const d = pts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
     const dFill = `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
-    let segs = "";
-    for (let i = 0; i < pts.length - 1; i++) {
-      const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-      segs += `<line class="fr-seg ${cls}" data-track="${track}" data-idx="${i}" data-len="${len}" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="butt" stroke-linejoin="miter" filter="url(#ink-rough)"/>`;
-    }
-    return { dFill, segs };
+    const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(" ");
+    const poly = `<polyline class="${cls} today-only-${track}" data-track="${track}" data-which="${which}" points="${pointsAttr}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" filter="url(#ink-rough)"/>`;
+    return { dFill, poly };
   }
 
   function stageTitleHtml(label) {
@@ -146,11 +169,8 @@
     const aF = frLayer(fsPts("a"), "firstStep", "a", AFTER, 9);
     let s = "";
 
-    s += `<div class="row-panel today-panel" style="top:${TODAY_TOP}px;height:${TODAY_H}px"></div>`;
-    s += `<div class="row-panel fs-panel" style="top:${FS_TOP}px;height:${FS_H}px"></div>`;
-
-    const clip = (id, top, bottom, x0, x1) =>
-      `<clipPath id="${id}"><rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bottom - top}"/></clipPath>`;
+    s += `<div class="row-panel today-panel today-only-today" style="top:${TODAY_TOP}px;height:${TODAY_H}px"></div>`;
+    s += `<div class="row-panel fs-panel today-only-fs" style="top:${FS_TOP}px;height:${FS_H}px"></div>`;
 
     s += `<svg class="edges-svg" width="${MAP_W}" height="${MAP_H}">
       <defs>
@@ -164,36 +184,33 @@
         <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
           <path d="M0,0 L7,4 L0,7 Z" fill="${INK}"/>
         </marker>
-        ${clip("clip-tc", TODAY.cBand.top, TODAY.cBand.bottom, FR_X0(), FR_X1())}
-        ${clip("clip-ta", TODAY.aBand.top, TODAY.aBand.bottom, FR_X0(), FR_X1())}
-        ${clip("clip-fc", FS.cBand.top, FS.cBand.bottom, BRANCH_X[0], BRANCH_X[4])}
-        ${clip("clip-fa", FS.aBand.top, FS.aBand.bottom, BRANCH_X[0], BRANCH_X[4])}
       </defs>`;
 
-    s += `<g class="fr-group" clip-path="url(#clip-tc)"><path class="fr-fill fill-tc" d="${cT.dFill}" fill="url(#hatch)" opacity="0.4"/>${cT.segs}</g>`;
-    s += `<g class="fr-group" clip-path="url(#clip-ta)"><path class="fr-fill fill-ta" d="${aT.dFill}" fill="url(#hatch)" opacity="0.4"/>${aT.segs}</g>`;
-    s += `<g class="fr-group" clip-path="url(#clip-fc)"><path class="fr-fill fill-fc" d="${cF.dFill}" fill="url(#hatch)" opacity="0.4"/>${cF.segs}</g>`;
-    s += `<g class="fr-group" clip-path="url(#clip-fa)"><path class="fr-fill fill-fa" d="${aF.dFill}" fill="url(#hatch)" opacity="0.4"/>${aF.segs}</g>`;
+    s += `<path class="fr-fill fill-tc today-only-today" d="${cT.dFill}" fill="url(#hatch)" opacity="0.4"/>${cT.poly}`;
+    s += `<path class="fr-fill fill-ta today-only-today" d="${aT.dFill}" fill="url(#hatch)" opacity="0.4"/>${aT.poly}`;
+    s += `<path class="fr-fill fill-fc today-only-fs" d="${cF.dFill}" fill="url(#hatch)" opacity="0.4"/>${cF.poly}`;
+    s += `<path class="fr-fill fill-fa today-only-fs" d="${aF.dFill}" fill="url(#hatch)" opacity="0.4"/>${aF.poly}`;
 
-  const arrowY = TODAY.pathY + 4;
+    const arrowY = TODAY.pathY + 8;
     for (let i = 0; i < STAGE_N - 1; i++) {
-      s += `<line class="path-today" x1="${STAGE_X[i] + 28}" y1="${arrowY}" x2="${STAGE_X[i + 1] - 28}" y2="${arrowY}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
+      s += `<line class="path-today today-only-today" x1="${STAGE_X[i] + 28}" y1="${arrowY}" x2="${STAGE_X[i + 1] - 28}" y2="${arrowY}" stroke="${INK}" stroke-width="4" marker-end="url(#arr)"/>`;
     }
-    s += `<path d="M ${STAGE_X[6] - 28} ${arrowY + 52} Q ${STAGE_X[6]} ${arrowY + 96} ${STAGE_X[7] - 28} ${arrowY + 4}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
+    s += `<path class="today-only-today" d="M ${STAGE_X[6] - 28} ${arrowY + 52} Q ${STAGE_X[6]} ${arrowY + 96} ${STAGE_X[7] - 28} ${arrowY + 4}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
 
-    s += `<path class="path-branch" d="M ${STAGE_X[2]} ${TODAY.pathY} L ${STAGE_X[2]} ${FS.pathTop + 6} L ${BRANCH_X[0]} ${FS.pathY}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
+    s += `<path class="path-branch-drop today-only-today" d="M ${STAGE_X[2]} ${TODAY.pathY} L ${STAGE_X[2]} ${FS.pathTop + 6}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
+    s += `<path class="path-branch today-only-fs" d="M ${STAGE_X[2]} ${FS.pathTop + 6} L ${BRANCH_X[0]} ${FS.pathY}" fill="none" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7"/>`;
     for (let i = 0; i < BRANCH_X.length - 1; i++) {
-      s += `<line class="path-branch" x1="${BRANCH_X[i] + 22}" y1="${FS.pathY}" x2="${BRANCH_X[i + 1] - 22}" y2="${FS.pathY}" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7" marker-end="url(#arr)"/>`;
+      s += `<line class="path-branch today-only-fs" x1="${BRANCH_X[i] + 22}" y1="${FS.pathY}" x2="${BRANCH_X[i + 1] - 22}" y2="${FS.pathY}" stroke="${AFTER}" stroke-width="3" stroke-dasharray="10 7" marker-end="url(#arr)"/>`;
     }
 
-    const cardH = 76;
-    [BRANCH_X[0], BRANCH_X[1], BRANCH_X[2], BRANCH_X[3]].forEach((bx) => {
-      s += `<line class="int-connector is-hidden-line" x1="${bx}" y1="${FS.intervY + cardH}" x2="${bx}" y2="${FS.pathY - 22}" stroke="${AFTER}" stroke-width="2.5" stroke-dasharray="4 3"/>`;
+    INT_NODE.forEach((ni) => {
+      const bx = BRANCH_X[ni];
+      s += `<line class="int-connector is-hidden-line today-only-fs" x1="${bx}" y1="${FS.pathY + 20}" x2="${bx}" y2="${FS.cardY}" stroke="${AFTER}" stroke-width="2.5" stroke-dasharray="4 3"/>`;
     });
     s += `</svg>`;
 
-    s += `<h2 class="row-heading before-heading" style="top:${TODAY.headTop}px">Before (Today)</h2>`;
-    s += `<h2 class="row-heading after-heading" style="top:${FS.headTop}px">After (With First Step)</h2>`;
+    s += `<h2 class="row-heading before-heading today-only-today" style="top:${TODAY.headTop}px">Before (Today)</h2>`;
+    s += `<h2 class="row-heading after-heading today-only-fs" style="top:${FS.headTop}px">After (With First Step)</h2>`;
 
     s += `<div class="fr-scale" style="top:${TODAY.cBand.top}px;height:${TODAY.aBand.bottom - TODAY.cBand.top}px">
       <span class="fr-scale-top">Very frustrated</span>
@@ -212,7 +229,8 @@
               .map((a) => `<span class="lptag ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
               .join("")}</div>`
           : "";
-      return `<div class="lane-persona" data-row="${row}" data-which="${which}" style="top:${top}px;max-width:${LANE_RAIL_W}px">
+      const rowCls = row === "today" ? "today-only-today" : "today-only-fs";
+      return `<div class="lane-persona ${rowCls}" data-row="${row}" data-which="${which}" style="top:${top}px;max-width:${LANE_RAIL_W}px">
         <img src="./${p.image}" alt="" width="90" height="90" />
         <span class="lane-name">${esc(p.title)}</span>${allies}
       </div>`;
@@ -224,13 +242,14 @@
       .map((n) => `<span class="lptag mint">${esc(n.label)}</span>`)
       .join("")}</div>`;
 
-    s += `<div class="sticky-note" id="sticky-0" style="left:${STAGE_X[2] - 108}px;top:${TODAY.cBand.top + 6}px">${D.stickies[0].lines.map(esc).join("<br/>")}</div>`;
-    s += `<div class="sticky-note" id="sticky-1" style="left:${STAGE_X[6] + 36}px;top:${TODAY.aBand.top + 12}px">${D.stickies[1].lines.map(esc).join("<br/>")}</div>`;
+    s += `<div class="sticky-note today-only-today" id="sticky-0" style="left:${STAGE_X[2] + 72}px;top:${TODAY.cBand.top + 18}px">${D.stickies[0].lines.map(esc).join("<br/>")}</div>`;
+    s += `<div class="sticky-note today-only-today" id="sticky-1" style="left:${STAGE_X[7] + 12}px;top:${TODAY.aBand.top + 28}px">${D.stickies[1].lines.map(esc).join("<br/>")}</div>`;
 
-    s += `<div class="intervention-card is-hidden" id="int-pack" style="left:${BRANCH_X[0] - 130}px;top:${FS.intervY}px"><strong>${esc(D.branch.nodes[0].label)}</strong></div>`;
-    D.interventions.forEach((x, i) => {
-      s += `<div class="intervention-card is-hidden" data-int="${x.id}" style="left:${BRANCH_X[i + 1] - 130}px;top:${FS.intervY}px"><strong>${esc(x.label)}</strong></div>`;
-    });
+    const cardLeft = (bx) => bx - 130;
+    s += `<div class="intervention-card is-hidden" id="int-pack" style="left:${cardLeft(BRANCH_X[0])}px;top:${FS.cardY}px"><strong>${esc(D.branch.nodes[0].label)}</strong></div>`;
+    s += `<div class="intervention-card is-hidden" data-int="I1" style="left:${cardLeft(BRANCH_X[1])}px;top:${FS.cardY}px"><strong>${esc(D.interventions[0].label)}</strong></div>`;
+    s += `<div class="intervention-card is-hidden" data-int="I2" style="left:${cardLeft(BRANCH_X[2])}px;top:${FS.cardY}px"><strong>${esc(D.interventions[1].label)}</strong></div>`;
+    s += `<div class="intervention-card is-hidden" data-int="I3" style="left:${cardLeft(BRANCH_X[3])}px;top:${FS.cardY}px"><strong>${esc(D.interventions[2].label)}</strong></div>`;
 
     D.branch.nodes.forEach((node, i) => {
       s += `<div class="branch-node" style="left:${BRANCH_X[i] - 16}px;top:${FS.pathY - 16}px"></div>`;
@@ -238,8 +257,8 @@
     });
     s += `<p class="branch-note is-hidden" id="branch-settle-note" style="left:${BRANCH_X[4] - 150}px;top:${FS.pathY + 100}px">${esc(D.branch.settlementNote)}</p>`;
 
-    const nameTop = TODAY.pathTop + 10;
-    const arteTop = TODAY.pathBottom - 36;
+    const nameTop = TODAY.pathTop + 8;
+    const arteTop = TODAY.artefactTop;
     const cardCTop = TODAY.personaCY - 52;
     const cardATop = TODAY.personaAY - 52;
 
@@ -247,7 +266,7 @@
       const left = STAGE_X[i] - COL_W / 2;
       const cq = D.complainant.quotes[i];
       const aq = D.accused.quotes[i];
-      s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${TODAY_TOP}px;height:${TODAY_H}px">
+      s += `<div class="stage-col today-only-today" data-stage="${i}" style="left:${left}px;top:${TODAY_TOP}px;height:${TODAY_H}px">
         <h3 class="stage-name" style="top:${nameTop}px">${stageTitleHtml(D.timeline[i])}</h3>
         <button type="button" class="pn" data-stage="${i}" style="top:${TODAY.pathY}px"></button>
         <p class="stage-artefact" style="top:${arteTop}px">${esc(D.artefacts[i].main)}</p>
@@ -274,9 +293,9 @@
     };
     const fsOnly = {
       x: 12,
-      y: FS_TOP + PANEL_INSET,
+      y: FS_TOP + PANEL_INSET + 8,
       w: BRANCH_X[4] + 240,
-      h: FS_H - PANEL_INSET * 2,
+      h: FS_H - PANEL_INSET * 2 - 16,
     };
     switch (step.id) {
       case "overview":
@@ -340,7 +359,7 @@
 
   const camera = window.JourneyCamera(viewport, world, { w: MAP_W, h: MAP_H }, {
     left: 20,
-    top: 72,
+    top: 96,
     right: 20,
     bottom: 128,
   });
@@ -357,24 +376,22 @@
 
   function applyFrReveal(value, mode) {
     frReveal = value;
-    world.querySelectorAll(".fr-seg").forEach((el) => {
+    world.querySelectorAll(".fr-poly").forEach((el) => {
       const tr = el.dataset.track;
       const on = mode === "both" || mode === tr;
-      const idx = +el.dataset.idx;
-      const len = +el.dataset.len;
+      if (!on) {
+        el.style.opacity = "0.08";
+        return;
+      }
       const full = value >= 90;
-      const vis = on && full ? 1 : on ? Math.min(1, Math.max(0, value - idx)) : 0;
-      if (!on || vis <= 0.02) {
-        el.style.opacity = "0";
-        el.setAttribute("stroke-dasharray", `0 ${len}`);
-        return;
-      }
-      if (full || vis >= 0.98) {
-        el.setAttribute("stroke-dasharray", "none");
+      if (full) {
         el.style.opacity = "1";
+        el.style.strokeDasharray = "none";
         return;
       }
-      el.setAttribute("stroke-dasharray", `${len * vis} ${len}`);
+      const len = el.getTotalLength();
+      const t = Math.min(1, value / 8);
+      el.style.strokeDasharray = `${len * t} ${len}`;
       el.style.opacity = "1";
     });
     world.querySelectorAll(".fr-fill").forEach((el) => {
@@ -416,8 +433,11 @@
     world.querySelectorAll(".today-panel, .path-today, .before-heading").forEach((el) => {
       el.style.opacity = hideTodayUi ? "0" : "1";
     });
-    world.querySelectorAll('.lane-persona[data-row="today"], .stage-col, #sticky-0, #sticky-1').forEach((el) => {
+    world.querySelectorAll(".today-only-today").forEach((el) => {
       el.style.visibility = hideTodayUi ? "hidden" : "visible";
+    });
+    world.querySelectorAll(".today-only-fs").forEach((el) => {
+      el.style.visibility = hideTodayUi || step.id === "compare" || step.id === "overview" ? "visible" : "visible";
     });
     world.querySelectorAll(".fs-panel, .path-branch, .after-heading, .branch-label, .branch-node").forEach((el) => {
       const showFs = mode === "firstStep" || step.id === "compare" || step.id === "overview";
@@ -458,7 +478,10 @@
         if (idx >= 0) goStep(idx, true);
       });
     });
-    world.querySelectorAll(".fr-seg").forEach((el) => el.setAttribute("stroke-dasharray", `0 ${el.dataset.len}`));
+    world.querySelectorAll(".fr-poly").forEach((el) => {
+      const len = el.getTotalLength();
+      el.style.strokeDasharray = `0 ${len}`;
+    });
     buildJumpNav();
   }
 
