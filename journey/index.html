@@ -5,30 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="A flow map of a cheque bounce case for Taarikh pe Taarikh."
+      content="Today and With First Step: a cheque bounce journey map for Taarikh pe Taarikh."
     />
     <title>Cheque bounce journey, Taarikh pe Taarikh</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <div class="app">
+      <nav id="jump-nav" class="jump-nav chrome" aria-label="Jump to stage"></nav>
+
       <div id="viewport" class="viewport">
-        <div id="world-wrap" class="world-wrap"></div>
+        <div id="world" class="world"></div>
       </div>
 
       <div class="chrome logo-chip">
         <img src="./assets/brand/logo.svg" alt="Taarikh pe Taarikh" />
       </div>
 
-      <div id="free-tag" class="chrome free-tag">Free explore</div>
-
       <div class="chrome caption">
+        <p id="progress" class="progress">1 of 15</p>
         <h1 id="step-title">Cheque bounce journey</h1>
-        <p id="step-hint" hidden></p>
       </div>
 
       <div class="chrome tour-bar">
-        <h2 id="progress" class="progress">1 / 10</h2>
         <div class="btns">
           <button type="button" id="btn-back">Back</button>
           <button type="button" id="btn-start" class="primary">Start</button>

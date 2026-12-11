@@ -2,8 +2,8 @@
 window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   const DEFAULT_MS = 860;
   const DEFAULT_PAD = 56;
-  const MAX_K = 0.62;
-  const MAX_SOLO = 0.52;
+  const MAX_K = 1.45;
+  const MAX_SOLO = 1.35;
 
   let state = { x: 0, y: 0, k: 0.05 };
   let anim = 0;
