@@ -1,4 +1,4 @@
-/** Camera pan/zoom — ported from the root systems map canvas (flyTo / fit). */
+/** Camera pan/zoom, ported from the root systems map canvas (flyTo / fit). */
 window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   const DEFAULT_MS = 860;
   const DEFAULT_PAD = 56;
