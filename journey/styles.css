@@ -1038,6 +1038,10 @@ body::after {
   z-index: 24;
 }
 
+.app.step-stage-focus .intervention-callout {
+  opacity: 1;
+}
+
 .intervention-stack .callout-label + .callout-label {
   margin-top: 3px;
 }
