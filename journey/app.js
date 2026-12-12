@@ -508,8 +508,12 @@
     const k = layoutZoomK();
     const calloutFs = screenToWorldPx(clampScreenFontPx(OVERVIEW_LABEL_SCREEN_PX), k);
     const stickyFs = screenToWorldPx(clampScreenFontPx(OVERVIEW_STICKY_SCREEN_PX), k);
+    const stripFs = screenToWorldPx(clampScreenFontPx(OVERVIEW_LABEL_SCREEN_PX), k);
     world.querySelectorAll(".intervention-callout").forEach((co) => {
       co.style.fontSize = `${calloutFs}px`;
+    });
+    world.querySelectorAll(".stage-name, .stage-num").forEach((el) => {
+      el.style.fontSize = `${stripFs}px`;
     });
     world.querySelectorAll(".sticky-note").forEach((note) => {
       const cs = getComputedStyle(note);
