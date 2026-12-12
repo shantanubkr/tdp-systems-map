@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Section 138 cheque bounce journey map, Taarikh pe Taarikh."
+    />
+    <title>Cheque bounce journey, Taarikh pe Taarikh</title>
+    <link rel="icon" href="./assets/brand/logo.svg" type="image/svg+xml" />
+    <script src="./build-id.js"></script>
+    <link rel="stylesheet" href="./styles.css" id="journey-css" />
+    <script>
+      (function () {
+        var v = window.JOURNEY_BUILD || "1";
+        var css = document.getElementById("journey-css");
+        if (css) css.href = "./styles.css?v=" + encodeURIComponent(v);
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <nav id="jump-nav" class="jump-nav chrome" aria-label="Jump to stop"></nav>
+
+      <div id="map-shift" class="map-shift">
+        <div id="persona-pinboard" class="persona-pinboard chrome is-hidden" aria-hidden="true"></div>
+        <div id="viewport" class="viewport">
+          <div class="map-edge-fade map-edge-fade-left" aria-hidden="true"></div>
+          <div class="map-edge-fade map-edge-fade-right" aria-hidden="true"></div>
+          <div id="world" class="world"></div>
+        </div>
+        <div id="fr-color-key" class="fr-color-key chrome is-hidden" aria-hidden="true">
+          <span class="fck-top">High</span>
+          <div class="fck-bar"><span class="fck-mid">Middle</span></div>
+          <span class="fck-bottom">Low</span>
+        </div>
+        <div id="compare-legend" class="compare-legend is-hidden" aria-hidden="true">
+          <span class="lg-before">Before, solid line</span>
+          <span class="lg-after">After, dashed line</span>
+        </div>
+      </div>
+
+      <aside id="stage-panel" class="stage-panel chrome" aria-hidden="true">
+        <header class="stage-panel-head">
+          <p id="stage-panel-kicker" class="stage-panel-kicker"></p>
+          <p id="stage-panel-before" class="stage-panel-before is-hidden"></p>
+          <h2 id="stage-panel-title"></h2>
+        </header>
+        <div class="stage-panel-scroll" id="stage-panel-scroll">
+          <div id="panel-body-stack" class="panel-body-stack">
+            <div id="stage-panel-body" class="stage-panel-body panel-pane is-active"></div>
+          </div>
+        </div>
+        <footer class="stage-panel-foot">
+          <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
+        </footer>
+        <section id="stage-panel-overlay" class="stage-panel-overlay is-hidden" aria-hidden="true">
+          <header class="stage-panel-overlay-head">
+            <h2>What we changed</h2>
+            <button type="button" id="stage-panel-overlay-close" aria-label="Close">×</button>
+          </header>
+          <div id="stage-panel-overlay-body" class="stage-panel-overlay-body"></div>
+        </section>
+      </aside>
+
+      <div id="persona-modal" class="persona-modal is-hidden" aria-hidden="true">
+        <div class="persona-modal-backdrop" id="persona-modal-backdrop"></div>
+        <div class="persona-modal-cards" id="persona-modal-cards"></div>
+      </div>
+
+      <aside id="sidebar" class="sidebar" aria-hidden="true">
+        <header class="sidebar-head">
+          <h2 id="sidebar-title">Details</h2>
+          <button type="button" id="sidebar-close" aria-label="Close">×</button>
+        </header>
+        <div id="sidebar-body" class="sidebar-body"></div>
+        <footer class="sidebar-foot"></footer>
+      </aside>
+
+      <div class="chrome logo-chip">
+        <img src="./assets/brand/logo.svg" alt="Taarikh pe Taarikh" />
+      </div>
+
+      <footer class="chrome bottom-bar">
+        <div class="bar-caption">
+          <p id="progress" class="progress">1 of 11</p>
+          <p id="step-before" class="step-before is-hidden"></p>
+          <h1 id="step-title">Cheque bounce journey</h1>
+        </div>
+        <div class="view-toggle" role="group" aria-label="Before or after">
+          <span class="view-toggle-thumb" aria-hidden="true"></span>
+          <button type="button" id="view-before" class="view-btn on">Before</button>
+          <button type="button" id="view-after" class="view-btn">After</button>
+        </div>
+        <div class="bar-nav">
+          <button type="button" id="btn-back">Back</button>
+          <button type="button" id="btn-next">Next</button>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        var v = window.JOURNEY_BUILD || "1";
+        ["data.js", "camera.js", "app.js"].forEach(function (f) {
+          document.write('<script src="./' + f + "?v=" + encodeURIComponent(v) + '"><\/script>');
+        });
+      })();
+    </script>
+  </body>
+</html>
