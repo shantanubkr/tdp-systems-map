@@ -9,24 +9,37 @@
   const COL_W = 300;
   const STAGE_X = Array.from({ length: STAGE_N }, (_, i) => 268 + i * 308);
   const MAP_W = 2700;
-  const MAP_H = 1160;
-  const MAP_TOP = 20;
-  const PANEL_INSET = 34;
-  const LANE_RAIL_W = 228;
-  const FR_BULGE_TODAY = 38;
-  const FR_BULGE_AFTER = 16;
-  const FR_PAD = 20;
+  const MAP_H = 1020;
+  const MAP_TOP = 16;
+  const PANEL_INSET = 32;
+  const LANE_RAIL_W = 248;
+  const FR_PAD = 16;
+  const STAGE_ZOOM_K = 2.42;
 
-  const bodyTop = MAP_TOP + PANEL_INSET + 4;
-  const gap = 12;
-  const pathBlock = 208;
-  const inner = MAP_H - MAP_TOP - PANEL_INSET * 2 - 8;
-  const frLane = (inner - pathBlock - gap * 2) / 2;
+  const bodyTop = MAP_TOP + PANEL_INSET + 2;
+  const gap = 10;
+  const pathBlock = 212;
+  const inner = MAP_H - MAP_TOP - PANEL_INSET * 2 - 6;
+  const frLane = ((inner - pathBlock - gap * 2) / 2) * 0.7;
   const pathTop = bodyTop + frLane + gap;
-  const pathY = pathTop + 102;
+  const pathY = pathTop + 126;
   const pathBottom = pathTop + pathBlock;
   const cBand = { top: bodyTop, bottom: pathTop - gap };
   const aBand = { top: pathBottom + gap, bottom: pathBottom + gap + frLane };
+  const mapCenterY = (cBand.top + aBand.bottom) / 2;
+  const stageFocusY = (pathTop + pathBottom) / 2 + 24;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rngC = mulberry32(13801);
+  const rngA = mulberry32(13802);
 
   function esc(s) {
     return String(s)
@@ -47,28 +60,34 @@
     return Math.max(lo, Math.min(hi, y));
   }
 
-  function pointy(pts, band, bulge) {
-    if (pts.length < 2) return pts;
-    const out = [pts[0]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (b.x <= a.x) {
-        out.push(b);
-        continue;
-      }
-      const mx = (a.x + b.x) / 2;
-      const chordY = a.y + (b.y - a.y) * 0.5;
-      const sign = i % 2 === 0 ? 1 : -1;
-      out.push({ x: mx, y: clampBandY(chordY + sign * bulge, band) });
-      out.push(b);
+  function jaggedSegment(a, b, band, which, before) {
+    const rng = which === "c" ? rngC : rngA;
+    const extras = before ? 3 : 1;
+    const out = [a];
+    for (let j = 1; j <= extras; j++) {
+      const t = j / (extras + 1);
+      const x = a.x + (b.x - a.x) * t + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2);
+      const baseY = a.y + (b.y - a.y) * t;
+      const amp = before ? 18 + rng() * 22 : 4 + rng() * 5;
+      const sign = j % 2 === 1 ? 1 : -1;
+      out.push({ x, y: clampBandY(baseY + sign * amp, band) });
     }
+    out.push(b);
     return out;
   }
 
-  function lanePts(vals, band, bulge) {
-    const base = vals.map((v, i) => ({ x: STAGE_X[i], y: valueToY(band, v) }));
-    return pointy(base, band, bulge);
+  function lanePts(vals, band, before, which) {
+    const rng = which === "c" ? rngC : rngA;
+    const base = vals.map((v, i) => ({
+      x: STAGE_X[i] + (before ? (rng() - 0.5) * 3 : (rng() - 0.5) * 1.5),
+      y: valueToY(band, v) + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2),
+    }));
+    let pts = [base[0]];
+    for (let i = 0; i < base.length - 1; i++) {
+      const seg = jaggedSegment(base[i], base[i + 1], band, which, before);
+      pts.push(...seg.slice(1));
+    }
+    return pts.map((p) => ({ x: p.x, y: clampBandY(p.y, band) }));
   }
 
   function frustrationVals(which, view) {
@@ -92,13 +111,51 @@
   }
 
   function stageLabel(i, view) {
-    if (view === "after") return D.afterStageNames[i] || D.stages[i].name;
-    return D.stages[i].name;
+    if (view !== "after") return D.stages[i].name;
+    if (D.afterGreyStages.includes(i)) return D.afterStageNames[i] || "No longer needed if settled";
+    return D.afterStageNames[i] || D.stages[i].name;
+  }
+
+  function iconsForStage(i, view) {
+    const st = D.stages[i];
+    if (view !== "after") return [...st.artefacts];
+    if (D.afterGreyStages.includes(i)) return [];
+    if (i === 0) return [...st.artefacts];
+    if (i === 1) {
+      return [
+        { name: "Demand notice", icon: "notice" },
+        { name: "Demand notice with First Step pack", icon: "first_step_pack" },
+      ];
+    }
+    if (i === 2) {
+      return [
+        { name: "15 day payment window", icon: "calendar" },
+        { name: "Settlement Companion", icon: "settlement_companion" },
+        { name: "QR response and referral pathway", icon: "qr" },
+        { name: "Cost of delay sheet", icon: "cost_sheet" },
+      ];
+    }
+    if (i === 3) return [{ name: "Mediator or Lok Adalat", icon: "mediator" }];
+    if (i === 4) return [{ name: "Early settlement", icon: "handshake" }];
+    return [...st.artefacts];
+  }
+
+  function renderIconButtons(i, arts) {
+    return arts
+      .map((a) => {
+        const key = artefactKey(i, a) || a.icon;
+        const k = D.artefactByKey[key] ? key : artefactKey(i, a);
+        return `<button type="button" class="icon-btn" data-artefact="${esc(k || "")}" title="${esc(a.name)}">${iconImg(a.icon, 40)}</button>`;
+      })
+      .join("");
   }
 
   function artefactKey(stageIdx, art) {
     for (const a of D.artefacts) {
       if (a.stage === stageIdx && (a.name === art.name || a.icon === art.icon)) return a.key;
+    }
+    for (const a of D.artefacts) {
+      if (a.icon === art.icon) return a.key;
     }
     return null;
   }
@@ -135,14 +192,13 @@
     for (let i = 0; i < STAGE_N - 1; i++) {
       s += `<line class="path-arrow" x1="${STAGE_X[i] + 26}" y1="${pathY}" x2="${STAGE_X[i + 1] - 26}" y2="${pathY}" stroke="${INK}" stroke-width="3.5" marker-end="url(#arr)"/>`;
     }
-    s += `<path d="M ${STAGE_X[6] - 26} ${pathY + 48} Q ${STAGE_X[6]} ${pathY + 88} ${STAGE_X[7] - 26} ${pathY + 4}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
+    s += `<path class="path-settle-loop" d="M ${STAGE_X[6] - 26} ${pathY + 56} Q ${STAGE_X[6]} ${pathY + 102} ${STAGE_X[7] - 26} ${pathY + 8}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
     s += `</svg>`;
 
     s += `<div class="fr-scale" style="top:${cBand.top}px;height:${aBand.bottom - cBand.top}px">
-      <span class="fr-scale-top">Very frustrated</span>
+      <span class="fr-scale-top">Frustrated</span>
       <div class="bar"></div>
       <span class="fr-scale-bottom">Calm</span>
-      <span class="fr-note">Illustrative, not measured</span>
     </div>`;
 
     s += `<div id="compare-legend" class="compare-legend is-hidden">
@@ -156,9 +212,9 @@
       const allies = `<div class="persona-allies">${p.allies
         .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
         .join("")}</div>`;
-      return `<div class="lane-persona" data-which="${which}" style="top:${cy - 52}px;max-width:${LANE_RAIL_W}px">
-        <img src="./${p.image}" alt="" width="88" height="88" />
-        <span class="lane-name">${esc(p.title)}</span>${allies}
+      return `<div class="lane-persona" data-which="${which}" style="top:${cy - 40}px">
+        <img src="./${p.image}" alt="" width="80" height="80" />
+        <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span>${allies}</div>
       </div>`;
     }
     s += persona("c") + persona("a");
@@ -167,11 +223,11 @@
       const sx = STAGE_X[st.stage];
       const top = st.stage === 6 ? aBand.top + 8 : cBand.top + 4;
       const left = st.stage === 6 ? sx + 96 : sx - 118;
-      s += `<div class="sticky-note" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
+      s += `<div class="sticky-note sticky-before-only" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
     });
 
-    const titleTop = pathTop + 4;
-    const iconsTop = pathTop + 54;
+    const titleTop = pathTop + 2;
+    const iconsTop = pathTop + 56;
 
     const quoteCtop = cBand.top - MAP_TOP + 6;
     const quoteAtop = aBand.top - MAP_TOP + 6;
@@ -179,22 +235,10 @@
     for (let i = 0; i < STAGE_N; i++) {
       const st = D.stages[i];
       const left = STAGE_X[i] - COL_W / 2;
-      const iconArts = [...st.artefacts];
-      D.artefacts
-        .filter((a) => a.firstStep && a.stage === i)
-        .forEach((fs) => {
-          if (!iconArts.some((x) => x.icon === fs.icon)) iconArts.push({ name: fs.name, icon: fs.icon });
-        });
-      const icons = iconArts
-        .map((a) => {
-          const key = artefactKey(i, a);
-          const isExtra = !st.artefacts.some((x) => x.icon === a.icon);
-          const extraCls = isExtra ? " fs-extra-icon" : "";
-          return `<button type="button" class="icon-btn${extraCls}" data-artefact="${esc(key || "")}" title="${esc(a.name)}">${iconImg(a.icon, 40)}</button>`;
-        })
-        .join("");
+      const iconArts = iconsForStage(i, "before");
+      const icons = renderIconButtons(i, iconArts);
       const iconRowsFocus = Math.max(1, Math.ceil(iconArts.length / 2));
-      const iconRowsOverview = Math.max(1, Math.ceil(st.artefacts.length / 2));
+      const iconRowsOverview = Math.max(1, Math.ceil(Math.min(iconArts.length, 2) / 2));
       const narrativeTop = pathTop + 56 + iconRowsOverview * 48;
 
       let quotes = "";
@@ -225,7 +269,6 @@
           <p class="narrative-line"></p>
           <button type="button" class="btn-changed" data-stage="${i}">What we changed</button>
         </div>
-        <p class="overview-line" style="top:${narrativeTop}px"></p>
       </div>`;
     }
     return s;
@@ -248,19 +291,19 @@
     let html = "";
     const modes = compare
       ? [
-          { which: "c", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-c", bulge: FR_BULGE_TODAY },
-          { which: "a", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-a", bulge: FR_BULGE_TODAY },
-          { which: "c", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-c", bulge: FR_BULGE_AFTER },
-          { which: "a", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-a", bulge: FR_BULGE_AFTER },
+          { which: "c", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-c" },
+          { which: "a", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-a" },
+          { which: "c", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-c" },
+          { which: "a", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-a" },
         ]
       : [
-          { which: "c", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-c", bulge: view === "after" ? FR_BULGE_AFTER : FR_BULGE_TODAY },
-          { which: "a", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-a", bulge: view === "after" ? FR_BULGE_AFTER : FR_BULGE_TODAY },
+          { which: "c", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-c" },
+          { which: "a", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-a" },
         ];
     modes.forEach((m) => {
       const band = m.which === "c" ? cBand : aBand;
       const vals = frustrationVals(m.which, m.view);
-      const pts = lanePts(vals, band, m.bulge);
+      const pts = lanePts(vals, band, m.view === "today", m.which);
       const cap = m.view === "today" ? "square" : "round";
       const join = m.view === "today" ? "miter" : "round";
       if (!compare && m.view === "today") {
@@ -291,11 +334,9 @@
       const mix = (f, t) => f.map((v, i) => v + (t[i] - v) * e);
       const vc = mix(fromC, toC);
       const va = mix(fromA, toA);
-      const bulgeC = FR_BULGE_TODAY + (FR_BULGE_AFTER - FR_BULGE_TODAY) * e;
-      const bulgeA = bulgeC;
       const layer = document.getElementById("fr-layer");
-      const pc = lanePts(vc, bandC, bulgeC);
-      const pa = lanePts(va, bandA, bulgeA);
+      const pc = lanePts(vc, bandC, toView !== "after" || e < 0.5, "c");
+      const pa = lanePts(va, bandA, toView !== "after" || e < 0.5, "a");
       const stroke = toView === "after" && u > 0.5 ? SAGE : RED;
       if (layer) {
         layer.innerHTML = "";
@@ -311,32 +352,36 @@
     morphAnim = requestAnimationFrame(step);
   }
 
-  function colBox(i) {
-    return {
-      x: STAGE_X[i] - COL_W / 2 - 20,
-      y: bodyTop - 28,
-      w: COL_W + 56,
-      h: aBand.bottom - bodyTop + 56,
-    };
-  }
-
   function tourShot(step) {
-    const capBottom = 100;
     const full = {
-      x: PANEL_INSET + LANE_RAIL_W - 4,
-      y: MAP_TOP + 8,
-      w: STAGE_X[7] + COL_W / 2 + 40 - (PANEL_INSET + LANE_RAIL_W),
-      h: MAP_H - MAP_TOP - capBottom,
+      x: 6,
+      y: MAP_TOP + 2,
+      w: STAGE_X[7] + COL_W / 2 + 32,
+      h: aBand.bottom - MAP_TOP + 20,
     };
     switch (step.id) {
       case "overview":
       case "compare":
-        return { box: full, pad: 28, ms: 840, solo: false };
+        return { kind: "box", box: full, pad: 22, ms: 840, solo: false };
       case "personas":
-        return { box: { x: 0, y: MAP_TOP, w: 560, h: MAP_H - MAP_TOP }, pad: 28, ms: 780, solo: true };
+        return {
+          kind: "box",
+          box: { x: 0, y: MAP_TOP, w: 580, h: MAP_H - MAP_TOP },
+          pad: 24,
+          ms: 780,
+          solo: true,
+        };
       default:
-        if (step.stage != null) return { box: colBox(step.stage), pad: 14, ms: 720, solo: true };
-        return { box: full, pad: 24, ms: 800, solo: false };
+        if (step.stage != null) {
+          return {
+            kind: "center",
+            cx: STAGE_X[step.stage],
+            cy: stageFocusY,
+            k: STAGE_ZOOM_K,
+            ms: 720,
+          };
+        }
+        return { kind: "box", box: full, pad: 22, ms: 800, solo: false };
     }
   }
 
@@ -369,10 +414,10 @@
   world.style.height = `${MAP_H}px`;
 
   const camera = window.JourneyCamera(viewport, world, { w: MAP_W, h: MAP_H }, {
-    left: 18,
-    top: 88,
-    right: 18,
-    bottom: 132,
+    left: 16,
+    top: 72,
+    right: 16,
+    bottom: 58,
   });
 
   let stepIndex = 0;
@@ -406,8 +451,8 @@
       const line = viewMode === "after" ? st.afterLine : st.beforeLine;
       const narrative = col.querySelector(".narrative-line");
       if (narrative) narrative.textContent = line;
-      const overview = col.querySelector(".overview-line");
-      if (overview) overview.textContent = line;
+      const iconsEl = col.querySelector(".stage-icons");
+      if (iconsEl) iconsEl.innerHTML = renderIconButtons(i, iconsForStage(i, viewMode));
     });
   }
 
@@ -421,16 +466,15 @@
     app.classList.toggle("step-personas", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
 
-    const detailTop = pathTop + 56;
+    const detailBase = pathY + 22;
     world.querySelectorAll(".stage-col").forEach((col) => {
-      const st = +col.dataset.stage;
-      col.classList.toggle("dim", !wide && focus >= 0 && st !== focus);
-      const rows = detailOn && st === focus ? +col.dataset.rowsFocus : +col.dataset.rowsOverview;
-      const top = detailTop + rows * 48;
+      const stageIdx = +col.dataset.stage;
+      col.classList.toggle("dim", !wide && focus >= 0 && stageIdx !== focus);
+      const arts = iconsForStage(stageIdx, viewMode);
+      const rows = Math.max(1, Math.ceil(arts.length / 2));
+      const top = detailBase + rows * 46 + (detailOn && stageIdx === focus ? 8 : 0);
       const det = col.querySelector(".stage-detail");
-      const ov = col.querySelector(".overview-line");
       if (det) det.style.top = `${top}px`;
-      if (ov) ov.style.top = `${top}px`;
     });
 
     world.querySelectorAll(".persona-allies").forEach((el) => {
@@ -440,9 +484,9 @@
     world.querySelectorAll(".sticky-note").forEach((el) => {
       const si = +el.dataset.sticky;
       const stage = D.stickies[si]?.stage;
-      let show = wide || step.id === "compare";
-      if (stage === 2) show = show || (focus >= 0 && focus !== 2);
-      if (stage === 6) show = show || focus === 6 || focus === 7;
+      let show = viewMode === "before" && (wide || step.id === "compare");
+      if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
+      if (stage === 6) show = show || (viewMode === "before" && (focus === 6 || focus === 7));
       el.style.visibility = show ? "visible" : "hidden";
     });
 
@@ -539,18 +583,19 @@
         if (idx >= 0) goStep(idx, true);
       });
     });
-    world.querySelectorAll(".icon-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+    world.addEventListener("click", (e) => {
+      const ib = e.target.closest(".icon-btn");
+      if (ib) {
         e.stopPropagation();
-        const key = btn.dataset.artefact;
+        const key = ib.dataset.artefact;
         if (key) sidebarArtefact(key);
-      });
-    });
-    world.querySelectorAll(".btn-changed").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+        return;
+      }
+      const ch = e.target.closest(".btn-changed");
+      if (ch) {
         e.stopPropagation();
-        sidebarStage(+btn.dataset.stage);
-      });
+        sidebarStage(+ch.dataset.stage);
+      }
     });
   }
 
@@ -571,12 +616,17 @@
     document.getElementById("step-title").textContent = step.title;
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     applyStepLayers(step);
-    camera.flyToBox(shot.box, shot.pad, userNav ? shot.ms : 0, shot.solo, (e) => {
+    const onEnd = (e) => {
       if (e >= 1) {
         navLock = false;
         syncNavButtons();
       }
-    });
+    };
+    if (shot.kind === "center") {
+      camera.flyToCenter(shot.cx, shot.cy, shot.k, userNav ? shot.ms : 0, onEnd);
+    } else {
+      camera.flyToBox(shot.box, shot.pad, userNav ? shot.ms : 0, shot.solo, onEnd);
+    }
   }
 
   document.getElementById("view-before").addEventListener("click", () => setView("before", true));
@@ -584,8 +634,6 @@
   document.getElementById("sidebar-close").addEventListener("click", closeSidebar);
   document.getElementById("btn-back").addEventListener("click", () => goStep(stepIndex - 1, true));
   document.getElementById("btn-next").addEventListener("click", () => goStep(stepIndex + 1, true));
-  document.getElementById("btn-start").addEventListener("click", () => goStep(0, true));
-
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && sidebarOpen) {
       closeSidebar();
