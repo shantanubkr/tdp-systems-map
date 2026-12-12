@@ -15,8 +15,8 @@
   const FR_PAD = 14;
   const TITLE_SLOT_H = 58;
   const ICON_SLOT_H = 50;
-  const DETAIL_PANEL_H = 300;
-  const NEIGHBOR_PEEK = 0.3;
+  const STAGE_PANEL_W = 388;
+  const NEIGHBOR_PEEK = 0.35;
 
   const bodyTop = MAP_TOP + PANEL_INSET + 2;
   const gap = 12;
@@ -70,6 +70,16 @@
     const vv = Math.max(0, Math.min(1, v));
     const innerH = band.bottom - band.top - 2 * FR_PAD;
     return band.top + FR_PAD + (1 - vv) * innerH;
+  }
+
+  function laneY(which, stageIdx) {
+    const key = which === "c" ? "c" : "a";
+    const band = key === "c" ? cBand : aBand;
+    return valueToY(band, frustrationVals(key, viewMode)[stageIdx]);
+  }
+
+  function personaRecord(which) {
+    return which === "c" || which === "complainant" ? D.complainant : D.accused;
   }
 
   function clampBandY(y, band) {
@@ -293,27 +303,39 @@
         .join("")}</div>`;
       return `<div class="persona-rail" data-which="${which}" style="top:${cy}px">
         <div class="fr-gauge" aria-hidden="true">
-          <span class="fg-label fg-top">Frustrated</span>
+          <span class="fg-label fg-top">High</span>
           <div class="fg-track"><span class="fg-marker"></span></div>
-          <span class="fg-label fg-bottom">Calm</span>
+          <span class="fg-label fg-bottom">Low</span>
         </div>
-        <div class="lane-persona">
+        <button type="button" class="lane-persona persona-hit" data-which="${which}" aria-label="${esc(p.title)}">
           <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
-          <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span>${allies}</div>
-        </div>
+          <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span></div>
+        </button>
       </div>`;
     }
     s += personaRail("c") + personaRail("a");
 
+    s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true">`;
+    INTERVENTIONS.forEach((inv) => {
+      const sx = STAGE_X[inv.stage];
+      const col = inv.col || 0;
+      const cardLeft = sx + col * 54 - 78;
+      const cardTop = iconsSlotTop - 48 - (inv.stage === 2 ? Math.abs(col) * 8 : 0);
+      const anchorY = iconsSlotTop + ICON_SLOT_H / 2;
+      s += `<line class="inv-leader-line" x1="${sx}" y1="${anchorY}" x2="${cardLeft + 52}" y2="${cardTop + 26}" stroke="${INK}" stroke-width="1.2"/>`;
+    });
+    s += `</svg>`;
     INTERVENTIONS.forEach((inv) => {
       const sx = STAGE_X[inv.stage];
       const col = inv.col || 0;
       const left = sx + col * 54 - 78;
-      const top = iconsSlotTop - 44 - (inv.stage === 2 ? Math.abs(col) * 6 : 0);
+      const top = iconsSlotTop - 48 - (inv.stage === 2 ? Math.abs(col) * 8 : 0);
       s += `<button type="button" class="intervention-callout" data-stage="${inv.stage}" style="left:${left}px;top:${top}px" aria-label="${esc(inv.label)}">
         <span class="callout-label">${esc(inv.label)}</span>
       </button>`;
     });
+    s += `<div id="stage-highlight" class="stage-highlight is-hidden"></div>`;
+    s += `<div id="quote-pin-layer" class="quote-pin-layer"></div>`;
 
     D.stickies.forEach((st, si) => {
       const sx = STAGE_X[st.stage];
@@ -322,29 +344,11 @@
       s += `<div class="sticky-note sticky-before-only" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
     });
 
-    function quoteBlock(st) {
-      let q = "";
-      if (st.complainantQuote) {
-        q += `<div class="quote-card complainant"><span class="quote-who">${esc(quoteLabel(st.complainantQuote))}</span><p>${esc(st.complainantQuote.text)}</p></div>`;
-      }
-      if (st.accusedQuote) {
-        q += `<div class="quote-card accused"><span class="quote-who">${esc(quoteLabel(st.accusedQuote))}</span><p>${esc(st.accusedQuote.text)}</p></div>`;
-      }
-      (st.otherQuotes || []).forEach((oq) => {
-        q += `<div class="quote-card other"><span class="quote-who">${esc(quoteLabel(oq))}</span><p>${esc(oq.text)}</p></div>`;
-      });
-      return q ? `<div class="detail-quote">${q}</div>` : `<div class="detail-quote detail-quote-empty"></div>`;
-    }
-
     for (let i = 0; i < STAGE_N; i++) {
       const st = D.stages[i];
       const left = STAGE_X[i] - COL_W / 2;
       const iconArts = iconsForStage(i, "before");
       const icons = renderIconButtons(i, iconArts);
-      const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
-      const tlim = st.timeLimit
-        ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
-        : "";
 
       s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
         <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
@@ -352,18 +356,6 @@
           <h3 class="stage-name">${stageTitle(st.name)}</h3>
         </div>
         <div class="stage-icons icons-row" style="top:${iconsSlotTop}px;height:${ICON_SLOT_H}px">${icons}</div>
-        <div class="stage-detail" style="top:${detailTop}px">
-          <div class="detail-cols">
-            <div class="detail-left">
-              <p class="what-happens">${esc(st.whatHappens)}</p>
-              <div class="people-chips">${people}</div>
-              ${tlim}
-              <p class="narrative-line"></p>
-              <button type="button" class="btn-changed" data-stage="${i}">What we changed</button>
-            </div>
-            ${quoteBlock(st)}
-          </div>
-        </div>
       </div>`;
     }
     return s;
@@ -505,35 +497,202 @@
     morphAnim = requestAnimationFrame(step);
   }
 
-  function stageFocusBox(i) {
-    const peek = COL_W * NEIGHBOR_PEEK;
-    return {
-      x: STAGE_X[i] - COL_W / 2 - peek,
-      y: pathTop - 16,
-      w: COL_W + peek * 2,
-      h: detailTop + DETAIL_PANEL_H - (pathTop - 16),
-    };
-  }
-
   function tourShot(step) {
     switch (step.id) {
       case "overview":
       case "compare":
-        return { kind: "box", box: overviewMapBox, pad: 36, ms: 840, solo: false };
+        return { box: overviewMapBox, pad: 36, ms: 840, solo: false };
       case "personas":
-        return {
-          kind: "box",
-          box: { x: 0, y: MAP_TOP, w: 580, h: MAP_H - MAP_TOP },
-          pad: 28,
-          ms: 780,
-          solo: true,
-        };
+        return { box: overviewMapBox, pad: 40, ms: 780, solo: false, maxK: 1.06 };
       default:
         if (step.stage != null) {
-          return { kind: "box", box: stageFocusBox(step.stage), pad: null, ms: 720, solo: true };
+          return {
+            box: overviewMapBox,
+            pad: 32,
+            ms: 700,
+            solo: false,
+            maxK: 1.22,
+            focusX: STAGE_X[step.stage],
+          };
         }
-        return { kind: "box", box: overviewMapBox, pad: 36, ms: 800, solo: false };
+        return { box: overviewMapBox, pad: 36, ms: 800, solo: false };
     }
+  }
+
+  function stagePanelActive(step) {
+    return step.stage != null;
+  }
+
+  function htmlStageChanged(i) {
+    const st = D.stages[i];
+    const fsPieces = D.artefacts.filter((a) => a.firstStep && a.stage === i);
+    let html = `<p>${esc(st.whatWeChanged)}</p>`;
+    html += `<section><h3>Before</h3><p>${esc(st.beforeLine)}</p></section>`;
+    html += `<section><h3>After</h3><p>${esc(st.afterLine)}</p></section>`;
+    if (fsPieces.length) {
+      html += `<section><h3>First Step pieces</h3><ul>${fsPieces.map((a) => `<li>${iconImg(a.icon, 28)} ${esc(a.name)}</li>`).join("")}</ul></section>`;
+    }
+    const cost = D.artefactByKey.cost_sheet;
+    if (i === 2 && cost && cost.quotes) {
+      html += `<section><h3>Cost of delay quotes</h3>`;
+      cost.quotes.forEach((q) => {
+        html += `<blockquote><span class="quote-who">${esc(quoteLabel(q))}</span><p>${esc(q.text)}</p></blockquote>`;
+      });
+      html += `</section>`;
+    }
+    return html;
+  }
+
+  function syncStagePanel(step) {
+    const panel = document.getElementById("stage-panel");
+    const on = stagePanelActive(step);
+    panel.setAttribute("aria-hidden", on ? "false" : "true");
+    app.classList.toggle("stage-panel-open", on);
+    if (!on) {
+      closeStagePanelOverlay();
+      return;
+    }
+    const st = D.stages[step.stage];
+    document.getElementById("stage-panel-kicker").textContent = `Stage ${step.stage + 1}`;
+    document.getElementById("stage-panel-title").textContent = st.name;
+    const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
+    const tlim = st.timeLimit
+      ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
+      : "";
+    const line = viewMode === "after" ? st.afterLine : st.beforeLine;
+    document.getElementById("stage-panel-body").innerHTML = `
+      <section>
+        <h3>What happens</h3>
+        <p>${esc(st.whatHappens)}</p>
+      </section>
+      <section>
+        <h3>People involved</h3>
+        <div class="people-chips">${people}</div>
+      </section>
+      ${tlim ? `<section>${tlim}</section>` : ""}
+      <section>
+        <h3>${viewMode === "after" ? "After" : "Before"}</h3>
+        <p class="narrative-line">${esc(line)}</p>
+      </section>`;
+    document.getElementById("stage-panel-changed").dataset.stage = String(step.stage);
+    requestAnimationFrame(() => camera.resize());
+  }
+
+  function closeStagePanelOverlay() {
+    const el = document.getElementById("stage-panel-overlay");
+    el.classList.add("is-hidden");
+    el.setAttribute("aria-hidden", "true");
+  }
+
+  function openStageChangedOverlay(i) {
+    document.getElementById("stage-panel-overlay-body").innerHTML = htmlStageChanged(i);
+    const el = document.getElementById("stage-panel-overlay");
+    el.classList.remove("is-hidden");
+    el.setAttribute("aria-hidden", "false");
+  }
+
+  function syncStageHighlight(focus) {
+    const band = world.querySelector("#stage-highlight");
+    if (!band) return;
+    if (focus < 0) {
+      band.classList.add("is-hidden");
+      return;
+    }
+    band.classList.remove("is-hidden");
+    const left = STAGE_X[focus] - COL_W / 2;
+    band.style.left = `${left}px`;
+    band.style.width = `${COL_W}px`;
+    band.style.top = `${pathTop - 12}px`;
+    band.style.height = `${MAP_H - pathTop + 12}px`;
+  }
+
+  function syncQuotePins(focus) {
+    const layer = world.querySelector("#quote-pin-layer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    if (focus < 0) return;
+    const st = D.stages[focus];
+    const sx = STAGE_X[focus];
+    const complainY = laneY("c", focus);
+    const accusedY = laneY("a", focus);
+
+    function addPin(which, quote, dotY) {
+      if (!quote || !quote.text) return;
+      const side = which === "c" || which === "complainant" ? -1 : 1;
+      const pinCls =
+        which === "c" || which === "complainant" ? "complainant" : which === "a" || which === "accused" ? "accused" : "other";
+      const cardLeft = sx + side * (COL_W * 0.42);
+      const cardTop = dotY - 28;
+      layer.insertAdjacentHTML(
+        "beforeend",
+        `<svg class="quote-leader" aria-hidden="true"><line x1="${sx}" y1="${dotY}" x2="${cardLeft + (side < 0 ? 120 : 0)}" y2="${cardTop + 22}" stroke="${INK}" stroke-width="1"/></svg>
+        <div class="quote-pin ${pinCls}" style="left:${cardLeft}px;top:${cardTop}px">
+          <span class="quote-who">${esc(quoteLabel(quote))}</span>
+          <p>${esc(quote.text)}</p>
+        </div>`
+      );
+    }
+    addPin("c", st.complainantQuote, complainY);
+    addPin("a", st.accusedQuote, accusedY);
+    (st.otherQuotes || []).forEach((oq, idx) => {
+      const dotY = complainY + (idx + 1) * 18;
+      addPin("other", oq, dotY);
+    });
+  }
+
+  function personaAlliesTags(which) {
+    const p = personaRecord(which);
+    return (p.allies || [])
+      .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label || a)}</span>`)
+      .join("");
+  }
+
+  function personaFeelAtStage(which, step) {
+    if (step.stage == null) return "";
+    const st = D.stages[step.stage];
+    return viewMode === "after" ? st.afterLine : st.beforeLine;
+  }
+
+  function personaCardHtml(which, step) {
+    const p = personaRecord(which);
+    const feel = personaFeelAtStage(which, step);
+    const feelBlock = feel
+      ? `<section><h3>At this stage</h3><p>${esc(feel)}</p></section>`
+      : "";
+    return `<article class="persona-popup-card" data-which="${which}">
+      <button type="button" class="persona-popup-close" aria-label="Close">×</button>
+      <img class="persona-popup-img" src="${bust(`./${p.image}`)}" alt="" />
+      <h3>${esc(p.title)}</h3>
+      <p class="persona-popup-intro">${esc(p.summary || "")}</p>
+      <div class="persona-popup-allies">${personaAlliesTags(which)}</div>
+      ${feelBlock}
+    </article>`;
+  }
+
+  let personaModalOpen = false;
+
+  function openPersonaModal(whichList, step) {
+    const modal = document.getElementById("persona-modal");
+    const cards = document.getElementById("persona-modal-cards");
+    const list = Array.isArray(whichList) ? whichList : [whichList];
+    cards.innerHTML = list.map((w) => personaCardHtml(w, step)).join("");
+    cards.classList.toggle("dual", list.length > 1);
+    modal.classList.remove("is-hidden");
+    modal.setAttribute("aria-hidden", "false");
+    personaModalOpen = true;
+    cards.querySelectorAll(".persona-popup-close").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closePersonaModal();
+      });
+    });
+  }
+
+  function closePersonaModal() {
+    const modal = document.getElementById("persona-modal");
+    modal.classList.add("is-hidden");
+    modal.setAttribute("aria-hidden", "true");
+    personaModalOpen = false;
   }
 
   function viewportMargin() {
@@ -575,6 +734,9 @@
     right: 16,
     bottom: 58,
   });
+  camera.setInsetGetter(() => {
+    return { left: 16, top: 72, right: 16, bottom: 58 };
+  });
 
   let stepIndex = 0;
   let viewMode = parseViewFromUrl();
@@ -594,13 +756,9 @@
     if (step.id === "compare") renderMapGraphics(v, true, frustrationStageForStep(step));
     else if (animate) morphView(v);
     else renderMapGraphics(v, false, frustrationStageForStep(step));
-    const st = D.presentation[stepIndex];
-    if (st.stage != null) {
-      requestAnimationFrame(() => {
-        const shot = tourShot(st);
-        camera.flyToBox(shot.box, viewportMargin(), 0, true);
-      });
-    }
+    syncStagePanel(step);
+    syncQuotePins(step.stage != null ? step.stage : -1);
+    syncPersonaGauges(step);
   }
 
   function applyContent() {
@@ -611,9 +769,6 @@
       col.classList.toggle("grey-stage", grey);
       const nameEl = col.querySelector(".stage-name");
       if (nameEl) nameEl.innerHTML = stageTitle(stageLabel(i, viewMode));
-      const line = viewMode === "after" ? st.afterLine : st.beforeLine;
-      const narrative = col.querySelector(".narrative-line");
-      if (narrative) narrative.textContent = line;
       const iconsEl = col.querySelector(".stage-icons");
       if (iconsEl) {
         const arts = iconsForStage(i, viewMode);
@@ -637,7 +792,9 @@
 
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
-      col.classList.toggle("dim", !wide && focus >= 0 && stageIdx !== focus);
+      const neighbor = focus >= 0 && (stageIdx === focus || Math.abs(stageIdx - focus) === 1);
+      col.classList.toggle("dim", detailOn && !neighbor && !wide);
+      col.classList.toggle("stage-current", stageIdx === focus);
     });
 
     world.querySelectorAll(".persona-allies").forEach((el) => {
@@ -660,6 +817,15 @@
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
     else renderMapGraphics(viewMode, false, focusStage);
     syncPersonaGauges(step);
+    syncStagePanel(step);
+    syncStageHighlight(focus);
+    syncQuotePins(detailOn ? focus : -1);
+
+    if (step.id === "personas") {
+      openPersonaModal(["c", "a"], step);
+    } else {
+      closePersonaModal();
+    }
 
     document.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.classList.toggle("on", +btn.dataset.index === stepIndex);
@@ -742,14 +908,20 @@
   }
 
   function wireMap() {
-    world.querySelectorAll(".pn").forEach((n) => {
-      n.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const idx = D.presentation.findIndex((p) => p.stage === +n.dataset.stage);
-        if (idx >= 0) goStep(idx, true);
-      });
-    });
     world.addEventListener("click", (e) => {
+      const ph = e.target.closest(".persona-hit");
+      if (ph) {
+        e.stopPropagation();
+        const step = D.presentation[stepIndex];
+        openPersonaModal(ph.dataset.which, step);
+        return;
+      }
+      const inv = e.target.closest(".intervention-callout");
+      if (inv) {
+        e.stopPropagation();
+        openStageChangedOverlay(+inv.dataset.stage);
+        return;
+      }
       const ib = e.target.closest(".icon-btn");
       if (ib) {
         e.stopPropagation();
@@ -757,12 +929,13 @@
         if (key) sidebarArtefact(key);
         return;
       }
-      const ch = e.target.closest(".btn-changed");
-      if (ch) {
-        e.stopPropagation();
-        sidebarStage(+ch.dataset.stage);
-      }
     });
+    document.getElementById("stage-panel-changed").addEventListener("click", () => {
+      const step = D.presentation[stepIndex];
+      if (step.stage != null) openStageChangedOverlay(step.stage);
+    });
+    document.getElementById("stage-panel-overlay-close").addEventListener("click", closeStagePanelOverlay);
+    document.getElementById("persona-modal-backdrop").addEventListener("click", closePersonaModal);
   }
 
   function syncNavButtons() {
@@ -790,7 +963,10 @@
         requestAnimationFrame(() => runLayoutQA(step));
       }
     };
-    camera.flyToBox(shot.box, pad, userNav ? shot.ms : 0, shot.solo, onEnd);
+    camera.flyToBox(shot.box, pad, userNav ? shot.ms : 0, shot.solo, onEnd, {
+      maxK: shot.maxK,
+      focusX: shot.focusX,
+    });
   }
 
   function rectsOverlap(a, b) {
@@ -855,9 +1031,20 @@
   document.getElementById("btn-back").addEventListener("click", () => goStep(stepIndex - 1, true));
   document.getElementById("btn-next").addEventListener("click", () => goStep(stepIndex + 1, true));
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && sidebarOpen) {
-      closeSidebar();
-      return;
+    if (e.key === "Escape") {
+      if (personaModalOpen) {
+        closePersonaModal();
+        return;
+      }
+      const overlay = document.getElementById("stage-panel-overlay");
+      if (overlay && !overlay.classList.contains("is-hidden")) {
+        closeStagePanelOverlay();
+        return;
+      }
+      if (sidebarOpen) {
+        closeSidebar();
+        return;
+      }
     }
     if (navLock) return;
     if (e.key === "t" || e.key === "T") {
@@ -893,7 +1080,11 @@
   );
 
   viewport.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest(".pn, .icon-btn, .btn-changed")) return;
+    if (
+      e.button !== 0 ||
+      e.target.closest(".persona-hit, .icon-btn, .intervention-callout, .btn-changed")
+    )
+      return;
     camera.stop();
     const a = camera.getState();
     drag = { x: e.clientX, y: e.clientY, tx: a.x, ty: a.y };

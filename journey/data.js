@@ -1006,6 +1006,7 @@ window.JOURNEY_DATA = {
   ],
   "complainant": {
     "title": "Complainant",
+    "summary": "Seeking recovery of money tied up in a prolonged dispute.",
     "image": "assets/confused_complainant.png",
     "allies": [
       {
@@ -1046,6 +1047,7 @@ window.JOURNEY_DATA = {
   },
   "accused": {
     "title": "Accused",
+    "summary": "Open to resolving the dispute but needs a workable arrangement.",
     "image": "assets/uncertain_accused.png",
     "allies": [
       {
