@@ -423,7 +423,7 @@
     run();
     requestAnimationFrame(run);
     requestAnimationFrame(() => requestAnimationFrame(run));
-    window.setTimeout(run, 120);
+    for (const ms of [50, 150, 320]) window.setTimeout(run, ms);
   }
 
   function syncOverviewPersonaScale() {
@@ -675,7 +675,7 @@
     syncStripLabelMinScreen();
     syncEdgeClipLabels();
     if (app.classList.contains("step-stage-focus")) {
-      applyStageColumnClip();
+      applyStageColumnClip("clip-only");
       world.querySelectorAll(".stage-col.col-clipped .intervention-callout").forEach((c) => {
         c.classList.add("callout-hidden");
       });
@@ -683,7 +683,27 @@
     }
   }
 
-  function applyStageColumnClip() {
+  function columnInMapInsets(col, vp, margin, safeL, safeR) {
+    if (col.classList.contains("stage-current")) return true;
+    const r = col.getBoundingClientRect();
+    let full =
+      r.width > 12 &&
+      r.left >= vp.left + margin &&
+      r.right <= vp.right - margin;
+    for (const sel of [".stage-num", ".stage-name", ".intervention-callout"]) {
+      const el = col.querySelector(sel);
+      if (!el || el.classList.contains("callout-hidden")) continue;
+      const cr = el.getBoundingClientRect();
+      if (cr.width < 2 || cr.height < 2) continue;
+      if (cr.left < safeL - 0.5 || cr.right > safeR + 0.5) {
+        full = false;
+        break;
+      }
+    }
+    return full;
+  }
+
+  function applyStageColumnClip(mode) {
     if (!app.classList.contains("step-stage-focus")) return;
     const vp = viewport.getBoundingClientRect();
     const margin = MAP_EDGE_FADE_PX + 12;
@@ -694,22 +714,12 @@
         col.classList.remove("col-clipped");
         return;
       }
-      const r = col.getBoundingClientRect();
-      let full =
-        r.width > 12 &&
-        r.left >= vp.left + margin &&
-        r.right <= vp.right - margin;
-      for (const sel of [".stage-num", ".stage-name", ".intervention-callout"]) {
-        const el = col.querySelector(sel);
-        if (!el || el.classList.contains("callout-hidden")) continue;
-        const cr = el.getBoundingClientRect();
-        if (cr.width < 2 || cr.height < 2) continue;
-        if (cr.left < safeL - 0.5 || cr.right > safeR + 0.5) {
-          full = false;
-          break;
-        }
+      const full = columnInMapInsets(col, vp, margin, safeL, safeR);
+      if (mode === "clip-only") {
+        if (!full) col.classList.add("col-clipped");
+      } else {
+        col.classList.toggle("col-clipped", !full);
       }
-      col.classList.toggle("col-clipped", !full);
     });
   }
 

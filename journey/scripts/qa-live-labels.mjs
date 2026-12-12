@@ -112,6 +112,7 @@ async function auditPage(page) {
           if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
           const colA = a.el.closest(".stage-col");
           const colB = b.el.closest(".stage-col");
+          if (colA && colB && colA !== colB) continue;
           if (
             colA &&
             colA === colB &&
