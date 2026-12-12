@@ -67,6 +67,9 @@
   const GAP_NUM_NAME = 6;
   const GAP_NAME_ICONS = 10;
   const GAP_OVERVIEW_NUM_NAME = 30;
+  const FOCUS_NAME_SCREEN_MAX_PX = 240;
+  const FOCUS_NAME_MAX_LINES = 3;
+  const CALLOUT_PAD_PX = 8;
 
   function calloutHeight(inv, compact) {
     if (!inv) return 0;
@@ -137,6 +140,7 @@
   }
 
   function syncStageStripLayout(step) {
+    syncCalloutPresentation(step);
     const strip = columnStripForMode(stripModeForStep(step));
     for (let i = 0; i < STAGE_N; i++) {
       const L = stageStackLayout(i, strip);
@@ -154,7 +158,88 @@
       if (num) num.style.top = `${L.numTop}px`;
       if (callout) callout.style.top = `${L.calloutTop}px`;
     }
-    syncInterventionLeaders(strip);
+  if (stripModeForStep(step) === "stage") syncStageNameAndIconBaseline(step, strip);
+  syncInterventionLeaders(strip);
+  syncCalloutBoxSize();
+}
+
+  function measureNameBlockHeight(nameEl, maxWorldW, maxLines) {
+    if (!nameEl) return TITLE_SLOT_H;
+    const prevMax = nameEl.style.maxWidth;
+    const prevMaxH = nameEl.style.maxHeight;
+    nameEl.style.maxWidth = maxWorldW ? `${maxWorldW}px` : "";
+    nameEl.style.maxHeight = "";
+    const lineH =
+      parseFloat(getComputedStyle(nameEl).lineHeight) ||
+      parseFloat(getComputedStyle(nameEl).fontSize) * 1.12;
+    const cap = lineH * maxLines;
+    const natural = Math.ceil(nameEl.scrollHeight);
+    nameEl.style.maxWidth = prevMax;
+    nameEl.style.maxHeight = prevMaxH;
+    return Math.min(cap, Math.max(STAGE_NUM_H, natural));
+  }
+
+  function syncStageNameAndIconBaseline(step, strip) {
+    const k = Math.max(0.08, camera.getState().k);
+    const focusWorldW = Math.min(286, FOCUS_NAME_SCREEN_MAX_PX / k);
+    const cols = [...world.querySelectorAll(".stage-col")];
+    const heights = cols.map((col) => {
+      const name = col.querySelector(".stage-name");
+      const w =
+        col.classList.contains("stage-current") ? focusWorldW : 220 / k + 20;
+      return measureNameBlockHeight(name, w, FOCUS_NAME_MAX_LINES);
+    });
+    const maxH = Math.max(TITLE_SLOT_H, ...heights);
+    let iconsTop = strip.iconsTop;
+    if (maxH > TITLE_SLOT_H) {
+      iconsTop += maxH - TITLE_SLOT_H;
+    }
+    cols.forEach((col, i) => {
+      const name = col.querySelector(".stage-name");
+      const slot = col.querySelector(".title-slot");
+      const num = col.querySelector(".stage-num");
+      const callout = col.querySelector(".intervention-callout");
+      const h = heights[i];
+      const nameTop = iconsTop - GAP_NAME_ICONS - h;
+      if (slot) {
+        slot.style.top = `${nameTop}px`;
+        slot.style.height = `${h}px`;
+      }
+      if (name) {
+        name.style.maxWidth = col.classList.contains("stage-current")
+          ? `${focusWorldW}px`
+          : `${220 / k + 20}px`;
+        const lineH =
+          parseFloat(getComputedStyle(name).lineHeight) ||
+          parseFloat(getComputedStyle(name).fontSize) * 1.12;
+        name.style.maxHeight = `${lineH * FOCUS_NAME_MAX_LINES}px`;
+        name.style.overflow = "visible";
+        name.style.textOverflow = "clip";
+      }
+      const numTop = nameTop - GAP_NUM_NAME - STAGE_NUM_H;
+      if (num) num.style.top = `${numTop}px`;
+      if (callout) {
+        const inv = interventionForStage(+col.dataset.stage);
+        const ch = inv ? calloutHeight(inv, col.classList.contains("callout-neighbour-short")) : 0;
+        if (inv) callout.style.top = `${numTop - GAP_CALLOUT_NUM - ch}px`;
+      }
+      const icons = col.querySelector(".stage-icons");
+      if (icons) icons.style.top = `${iconsTop}px`;
+    });
+  }
+
+  function syncCalloutBoxSize() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = Math.max(0.08, camera.getState().k);
+    const padWorld = CALLOUT_PAD_PX / k;
+    world.querySelectorAll(".intervention-callout:not(.callout-hidden)").forEach((co) => {
+      co.style.setProperty("padding", `${padWorld}px`);
+      co.style.width = "max-content";
+      co.style.maxWidth = "none";
+      co.style.minWidth = "";
+      const need = co.scrollWidth;
+      if (need > 0) co.style.width = `${need}px`;
+    });
   }
 
   function highlightBandRect(focus) {
@@ -444,6 +529,14 @@
       if (r.right > maxR || r.left < minL) callout.classList.add("callout-hidden");
     });
     resolveCalloutCollisions();
+    if (app.classList.contains("step-stage-focus")) {
+      syncStageNameAndIconBaseline(
+        D.presentation[stepIndex],
+        columnStripForMode("stage")
+      );
+      syncInterventionLeaders(columnStripForMode("stage"));
+    }
+    syncCalloutBoxSize();
   }
 
   function syncPersonaPinboard(step) {
