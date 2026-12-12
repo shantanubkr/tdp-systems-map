@@ -1057,6 +1057,8 @@ body::after {
 .intervention-callout .callout-label {
   color: var(--red);
   font-style: italic;
+  max-width: none;
+  width: auto;
 }
 
 .stage-highlight {

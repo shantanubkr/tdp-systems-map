@@ -234,11 +234,15 @@
     const padWorld = CALLOUT_PAD_PX / k;
     world.querySelectorAll(".intervention-callout:not(.callout-hidden)").forEach((co) => {
       co.style.setProperty("padding", `${padWorld}px`);
-      co.style.width = "max-content";
+      co.style.width = "auto";
+      co.style.minWidth = "0";
       co.style.maxWidth = "none";
-      co.style.minWidth = "";
-      const need = co.scrollWidth;
-      if (need > 0) co.style.width = `${need}px`;
+      co.querySelectorAll(".callout-label, .callout-short").forEach((ln) => {
+        ln.style.maxWidth = "none";
+        ln.style.width = "auto";
+      });
+      const need = Math.ceil(Math.max(co.scrollWidth, co.offsetWidth));
+      if (need > 0) co.style.width = `${need + 2}px`;
     });
   }
 
@@ -453,12 +457,15 @@
     const visible = [...world.querySelectorAll(".intervention-callout:not(.callout-hidden)")];
     const k = Math.max(0.08, camera.getState().k);
     const liftWorld = (px) => px / k;
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 8; pass++) {
       let moved = false;
       for (let i = 0; i < visible.length; i++) {
         for (let j = i + 1; j < visible.length; j++) {
           const a = visible[i];
           const b = visible[j];
+          const colA = a.closest(".stage-col");
+          const colB = b.closest(".stage-col");
+          if (!colA || colA === colB) continue;
           const ra = a.getBoundingClientRect();
           const rb = b.getBoundingClientRect();
           if (ra.width < 4 || rb.width < 4) continue;
@@ -535,6 +542,8 @@
         columnStripForMode("stage")
       );
       syncInterventionLeaders(columnStripForMode("stage"));
+      syncCalloutBoxSize();
+      resolveCalloutCollisions();
     }
     syncCalloutBoxSize();
   }
