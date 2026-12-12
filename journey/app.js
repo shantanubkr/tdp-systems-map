@@ -13,7 +13,7 @@
   const PANEL_INSET = 28;
   const LANE_RAIL_W = 248;
   const FR_PAD = 14;
-  const TITLE_SLOT_H = 58;
+  const TITLE_SLOT_H = 80;
   const ICON_SLOT_H = 50;
   const STAGE_PANEL_W = 388;
   const NEIGHBOR_PEEK = 0.35;
@@ -26,7 +26,7 @@
   const laneInner = 1000;
   const frLane = Math.round(laneInner * 0.44);
   const pathTop = bodyTop + frLane + gap;
-  const iconsSlotTop = pathTop + TITLE_SLOT_H;
+  const iconsSlotTop = pathTop + 58;
   const stripY = iconsSlotTop + ICON_SLOT_H + 8;
   const pathBottom = pathTop + pathBlock;
   const detailTop = stripY + 22;
@@ -62,51 +62,96 @@
 
   const CALLOUT_STACK_H = 112;
   const CALLOUT_SINGLE_H = 42;
-  const STACK_LAYOUT_GAP = 12;
   const CALLOUT_ZONE_H = CALLOUT_STACK_H;
+  const GAP_CALLOUT_NUM = 10;
+  const GAP_NUM_NAME = 6;
+  const GAP_NAME_ICONS = 10;
+  const GAP_OVERVIEW_NUM_NAME = 30;
 
-  function calloutHeight(inv) {
+  function calloutHeight(inv, compact) {
     if (!inv) return 0;
+    if (inv.stack && compact) return CALLOUT_SINGLE_H;
     return inv.stack ? CALLOUT_STACK_H : CALLOUT_SINGLE_H;
   }
 
-  function columnStripLayout() {
+  function stripModeForStep(step) {
+    if (step && (step.id === "overview" || step.id === "compare")) return "overview";
+    return "stage";
+  }
+
+  function columnStripForMode(mode) {
     const iconsTop = iconsSlotTop;
-    const nameTop = iconsTop - STACK_LAYOUT_GAP - TITLE_SLOT_H;
-    const numTop = nameTop - STACK_LAYOUT_GAP - STAGE_NUM_H;
-    const calloutZoneTop = numTop - STACK_LAYOUT_GAP - CALLOUT_ZONE_H;
     const iconsBottom = iconsTop + ICON_SLOT_H;
-    const spineUpperStop = calloutZoneTop - 6;
-    const spineLowerStart = iconsBottom + 6;
+    if (mode === "overview") {
+      const nameTop = pathTop;
+      const numTop = nameTop - GAP_OVERVIEW_NUM_NAME - STAGE_NUM_H;
+      const calloutZoneTop = numTop - GAP_OVERVIEW_NUM_NAME - CALLOUT_ZONE_H;
+      return {
+        mode,
+        iconsTop,
+        nameTop,
+        numTop,
+        calloutZoneTop,
+        iconsBottom,
+        spineUpperStop: calloutZoneTop - 6,
+        spineLowerStart: iconsBottom + 6,
+        gapAboveNum: GAP_OVERVIEW_NUM_NAME,
+      };
+    }
+    const nameTop = iconsTop - GAP_NAME_ICONS - TITLE_SLOT_H;
+    const numTop = nameTop - GAP_NUM_NAME - STAGE_NUM_H;
+    const calloutZoneTop = numTop - GAP_CALLOUT_NUM - CALLOUT_ZONE_H;
     return {
+      mode,
       iconsTop,
       nameTop,
       numTop,
       calloutZoneTop,
       iconsBottom,
-      spineUpperStop,
-      spineLowerStart,
+      spineUpperStop: calloutZoneTop - 6,
+      spineLowerStart: iconsBottom + 6,
+      gapAboveNum: GAP_CALLOUT_NUM,
     };
   }
 
-  const STRIP = columnStripLayout();
-
-  function stageStackLayout(i) {
+  function stageStackLayout(i, stripOpt) {
+    const strip = stripOpt || columnStripForMode("stage");
     const inv = interventionForStage(i);
     const calloutTop =
-      inv != null ? STRIP.numTop - STACK_LAYOUT_GAP - calloutHeight(inv) : null;
-    const stackTop = calloutTop != null ? calloutTop : STRIP.calloutZoneTop;
+      inv != null ? strip.numTop - strip.gapAboveNum - calloutHeight(inv) : null;
+    const stackTop = calloutTop != null ? calloutTop : strip.calloutZoneTop;
     return {
       inv,
-      titleTop: STRIP.nameTop,
-      numTop: STRIP.numTop,
+      titleTop: strip.nameTop,
+      numTop: strip.numTop,
       calloutTop,
-      iconsTop: STRIP.iconsTop,
-      iconsBottom: STRIP.iconsBottom,
+      iconsTop: strip.iconsTop,
+      iconsBottom: strip.iconsBottom,
       stackTop,
       spineUpperEnd: stackTop - 4,
-      spineLowerStart: STRIP.spineLowerStart,
+      spineLowerStart: strip.spineLowerStart,
     };
+  }
+
+  function syncStageStripLayout(step) {
+    const strip = columnStripForMode(stripModeForStep(step));
+    for (let i = 0; i < STAGE_N; i++) {
+      const L = stageStackLayout(i, strip);
+      const col = world.querySelector(`.stage-col[data-stage="${i}"]`);
+      if (!col) continue;
+      const titleSlot = col.querySelector(".title-slot");
+      const icons = col.querySelector(".stage-icons");
+      const num = col.querySelector(".stage-num");
+      const callout = col.querySelector(".intervention-callout");
+      if (titleSlot) {
+        titleSlot.style.top = `${L.titleTop}px`;
+        titleSlot.style.height = `${TITLE_SLOT_H}px`;
+      }
+      if (icons) icons.style.top = `${L.iconsTop}px`;
+      if (num) num.style.top = `${L.numTop}px`;
+      if (callout) callout.style.top = `${L.calloutTop}px`;
+    }
+    syncInterventionLeaders(strip);
   }
 
   function highlightBandRect(focus) {
@@ -297,15 +342,68 @@
     syncCalloutFit();
   }
 
+  function syncCalloutPresentation(step) {
+    const focus = step.stage;
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      co.style.removeProperty("--callout-lift");
+      const stack = co.classList.contains("intervention-stack");
+      if (!stack) {
+        co.classList.remove("callout-neighbour-short");
+        return;
+      }
+      const si = +co.dataset.stage;
+      const shortOnly = focus == null || si !== focus;
+      co.classList.toggle("callout-neighbour-short", shortOnly);
+    });
+  }
+
+  function resolveCalloutCollisions() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    world.querySelectorAll(".intervention-callout").forEach((c) => {
+      c.style.removeProperty("--callout-lift");
+    });
+    const visible = [...world.querySelectorAll(".intervention-callout:not(.callout-hidden)")];
+    const k = Math.max(0.08, camera.getState().k);
+    const liftWorld = (px) => px / k;
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (let i = 0; i < visible.length; i++) {
+        for (let j = i + 1; j < visible.length; j++) {
+          const a = visible[i];
+          const b = visible[j];
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          if (ra.width < 4 || rb.width < 4) continue;
+          if (!rectsOverlap(ra, rb)) continue;
+          const sa = +a.closest(".stage-col")?.dataset.stage;
+          const sb = +b.closest(".stage-col")?.dataset.stage;
+          const stackA = a.classList.contains("intervention-stack");
+          const stackB = b.classList.contains("intervention-stack");
+          let liftEl = null;
+          if (stackA && !stackB) liftEl = a;
+          else if (stackB && !stackA) liftEl = b;
+          else liftEl = sa <= sb ? a : b;
+          const cur = parseFloat(liftEl.style.getPropertyValue("--callout-lift")) || 0;
+          const need = Math.max(14, Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) + 8);
+          liftEl.style.setProperty("--callout-lift", `${cur + liftWorld(need)}`);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
   function syncCalloutFit() {
-    if (!app.classList.contains("step-stage-focus")) {
-      world.querySelectorAll(".intervention-callout").forEach((c) => {
+    syncCalloutPresentation(D.presentation[stepIndex]);
+    world.querySelectorAll(".intervention-callout").forEach((c) => {
+      if (!app.classList.contains("step-stage-focus")) {
         c.classList.remove("callout-hidden");
         c.style.removeProperty("--callout-nudge");
         c.classList.remove("callout-nudge-left", "callout-nudge-right");
-      });
-      return;
-    }
+        c.style.removeProperty("font-size");
+      }
+    });
+    if (!app.classList.contains("step-stage-focus")) return;
     const vp = viewport.getBoundingClientRect();
     const margin = MAP_EDGE_FADE_PX + 14;
     const minL = vp.left + margin;
@@ -323,8 +421,7 @@
       }
       if (col.classList.contains("dim")) {
         const baseFs = parseFloat(getComputedStyle(callout).fontSize) || 16;
-        const screenFs = baseFs * k;
-        if (screenFs < minCalloutScreenPx) {
+        if (baseFs * k < minCalloutScreenPx) {
           callout.style.fontSize = `${minCalloutScreenPx / k}px`;
         }
       }
@@ -341,34 +438,9 @@
         callout.classList.add("callout-nudge-right");
         r = callout.getBoundingClientRect();
       }
-      if (r.right > maxR || r.left < minL) {
-        callout.classList.add("callout-hidden");
-      }
+      if (r.right > maxR || r.left < minL) callout.classList.add("callout-hidden");
     });
-    const visible = [...world.querySelectorAll(".intervention-callout:not(.callout-hidden)")];
-    for (let i = 0; i < visible.length; i++) {
-      for (let j = i + 1; j < visible.length; j++) {
-        const a = visible[i].getBoundingClientRect();
-        const b = visible[j].getBoundingClientRect();
-        if (a.width < 4 || b.width < 4) continue;
-        if (rectsOverlap(a, b)) {
-          const order =
-            (+visible[i].closest(".stage-col")?.dataset.stage || 0) <
-            (+visible[j].closest(".stage-col")?.dataset.stage || 0)
-              ? [visible[i], visible[j]]
-              : [visible[j], visible[i]];
-          const [leftC, rightC] = order;
-          const gap = leftC.getBoundingClientRect().right - rightC.getBoundingClientRect().left;
-          if (gap < minCalloutScreenPx) {
-            const nudge = Math.ceil((minCalloutScreenPx - gap) / 2 + 2);
-            leftC.style.setProperty("--callout-nudge", `${nudge}px`);
-            leftC.classList.add("callout-nudge-left");
-            rightC.style.setProperty("--callout-nudge", `${nudge}px`);
-            rightC.classList.add("callout-nudge-right");
-          }
-        }
-      }
-    }
+    resolveCalloutCollisions();
   }
 
   function syncPersonaPinboard(step) {
@@ -401,12 +473,15 @@
     requestAnimationFrame(() => alignPersonaPinboard(step));
   }
 
-  function syncInterventionLeaders() {
+  function syncInterventionLeaders(stripOpt) {
     const svg = document.getElementById("intervention-leaders");
     if (!svg) return;
+    const strip =
+      stripOpt ||
+      columnStripForMode(stripModeForStep(D.presentation[stepIndex]));
     let html = "";
     INTERVENTIONS.forEach((inv) => {
-      const L = stageStackLayout(inv.stage);
+      const L = stageStackLayout(inv.stage, strip);
       if (L.calloutTop == null) return;
       const sx = STAGE_X[inv.stage];
       const calloutBottom = L.calloutTop + calloutHeight(inv);
@@ -839,10 +914,11 @@
       });
     }
     if (spineLayer) {
+      const strip = columnStripForMode(stripModeForStep(D.presentation[stepIndex]));
       const spineViews = compare ? ["before", "after"] : [view === "after" ? "after" : "before"];
       let spines = "";
       for (let i = 0; i < STAGE_N; i++) {
-        const L = stageStackLayout(i);
+        const L = stageStackLayout(i, strip);
         const upperEnd = L.spineUpperEnd;
         const lowerStart = L.spineLowerStart;
         spineViews.forEach((vk) => {
@@ -1617,6 +1693,7 @@
       compareLeg.setAttribute("aria-hidden", showLeg ? "false" : "true");
     }
 
+    syncStageStripLayout(step);
     const focusStage = step.stage != null ? step.stage : -1;
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
     else renderMapGraphics(viewMode, false, focusStage);
@@ -1633,6 +1710,7 @@
     }
     syncStageHighlight(focus);
     syncQuotePins();
+    if (detailOn) syncCalloutFit();
 
     if (step.id === "personas") {
       openPersonaModal(["c", "a"], step);
