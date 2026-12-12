@@ -1935,3 +1935,15 @@ body::after {
   max-width: 70px;
   line-height: 1.2;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-marker,
+  .persona-rail,
+  .persona-pinboard:not(.is-hidden),
+  .stage-panel,
+  #stage-panel-body.panel-body-out,
+  #stage-panel-body.panel-body-in {
+    transition: none !important;
+    animation: none !important;
+  }
+}
