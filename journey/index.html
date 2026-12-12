@@ -35,7 +35,7 @@
           <div class="fck-bar"><span class="fck-mid">Middle</span></div>
           <span class="fck-bottom">Low</span>
         </div>
-        <div id="compare-legend" class="compare-legend chrome is-hidden" aria-hidden="true">
+        <div id="compare-legend" class="compare-legend is-hidden" aria-hidden="true">
           <span class="lg-before">Before, solid line</span>
           <span class="lg-after">After, dashed line</span>
         </div>
@@ -48,7 +48,9 @@
           <h2 id="stage-panel-title"></h2>
         </header>
         <div class="stage-panel-scroll" id="stage-panel-scroll">
-          <div id="stage-panel-body" class="stage-panel-body"></div>
+          <div id="panel-body-stack" class="panel-body-stack">
+            <div id="stage-panel-body" class="stage-panel-body panel-pane is-active"></div>
+          </div>
         </div>
         <footer class="stage-panel-foot">
           <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
