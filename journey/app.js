@@ -161,6 +161,47 @@
       const current = col.classList.contains("stage-current");
       col.classList.toggle("col-clipped", !full && !current);
     });
+    syncCalloutFit();
+  }
+
+  function syncCalloutFit() {
+    if (!app.classList.contains("step-stage-focus")) {
+      world.querySelectorAll(".intervention-callout").forEach((c) => {
+        c.classList.remove("callout-hidden");
+        c.style.removeProperty("--callout-nudge");
+        c.classList.remove("callout-nudge-left", "callout-nudge-right");
+      });
+      return;
+    }
+    const vp = viewport.getBoundingClientRect();
+    const margin = MAP_EDGE_FADE_PX + 14;
+    const minL = vp.left + margin;
+    const maxR = vp.right - margin;
+    world.querySelectorAll(".intervention-callout").forEach((callout) => {
+      const col = callout.closest(".stage-col");
+      callout.classList.remove("callout-hidden", "callout-nudge-left", "callout-nudge-right");
+      callout.style.removeProperty("--callout-nudge");
+      if (!col || col.classList.contains("col-clipped")) {
+        callout.classList.add("callout-hidden");
+        return;
+      }
+      let r = callout.getBoundingClientRect();
+      if (r.width < 4) return;
+      if (r.right > maxR) {
+        const nudge = Math.ceil(r.right - maxR + 6);
+        callout.style.setProperty("--callout-nudge", `${nudge}px`);
+        callout.classList.add("callout-nudge-left");
+        r = callout.getBoundingClientRect();
+      } else if (r.left < minL) {
+        const nudge = Math.ceil(minL - r.left + 6);
+        callout.style.setProperty("--callout-nudge", `${nudge}px`);
+        callout.classList.add("callout-nudge-right");
+        r = callout.getBoundingClientRect();
+      }
+      if (r.right > maxR || r.left < minL) {
+        callout.classList.add("callout-hidden");
+      }
+    });
   }
 
   function syncPersonaPinboard(step) {
@@ -504,11 +545,6 @@
     }
     s += `</g><g id="spine-layer"></g><g id="fr-layer"></g></svg>`;
 
-    s += `<div id="compare-legend" class="compare-legend is-hidden">
-      <span class="lg-before">Before, solid line</span>
-      <span class="lg-after">After, dashed line</span>
-    </div>`;
-
     function personaRail(which) {
       const p = which === "c" ? D.complainant : D.accused;
       const cy = which === "c" ? (cBand.top + cBand.bottom) / 2 : (aBand.top + aBand.bottom) / 2;
@@ -581,8 +617,12 @@
     return `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
   }
 
-  function coloredSegments(pts, vals, cls, beforeLine, compareAfter) {
-    const sw = beforeLine ? 8 : 7;
+  const GHOST_LINE_OP = 0.17;
+
+  function coloredSegments(pts, vals, cls, beforeLine, compareAfter, opts) {
+    const o = opts || {};
+    const sw = o.sw != null ? o.sw : beforeLine ? 8 : 7;
+    const lineOp = o.opacity != null ? o.opacity : compareAfter ? 0.92 : 1;
     let html = "";
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
@@ -590,10 +630,21 @@
       const va = frAtX(a.x, vals);
       const vb = frAtX(b.x, vals);
       const col = frColor((va + vb) / 2);
-      const dash = compareAfter ? ` stroke-dasharray="10 7" opacity="0.92"` : "";
-      html += `<line class="fr-seg ${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" stroke-linecap="${beforeLine ? "butt" : "round"}" stroke-linejoin="${beforeLine ? "miter" : "round"}"${dash}/>`;
+      const dash = compareAfter ? ` stroke-dasharray="10 7"` : "";
+      html += `<line class="fr-seg ${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" stroke-linecap="${beforeLine ? "butt" : "round"}" stroke-linejoin="${beforeLine ? "miter" : "round"}" opacity="${lineOp}"${dash}/>`;
     }
     return html;
+  }
+
+  function ghostLineHtml(which, ghostView) {
+    const band = which === "c" ? cBand : aBand;
+    const vals = frustrationVals(which, ghostView);
+    const beforeLine = ghostView === "before";
+    const pts = lanePts(vals, band, beforeLine, which);
+    return coloredSegments(pts, vals, `fr-ghost-${which}`, beforeLine, false, {
+      sw: 4.5,
+      opacity: GHOST_LINE_OP,
+    });
   }
 
   function renderMapGraphics(view, compare, focusStage) {
@@ -612,6 +663,11 @@
           { which: "a", view: view === "after" ? "after" : "before", cls: "fr-main-a" },
         ];
     let html = "";
+    if (!compare) {
+      const ghostView = view === "after" ? "before" : "after";
+      html += ghostLineHtml("c", ghostView);
+      html += ghostLineHtml("a", ghostView);
+    }
     modes.forEach((m) => {
       const band = m.which === "c" ? cBand : aBand;
       const vals = frustrationVals(m.which, m.view);
@@ -681,16 +737,30 @@
     }));
   }
 
-  function renderMorphFrame(vc, va, jagC, jagA, clsC, clsA) {
+  function renderMorphFrame(vc, va, jagC, jagA, ggc, gga, ghostJgC, ghostJgA, clsC, clsA) {
     const pcS = lanePts(vc, cBand, false, "c");
     const pcJ = lanePts(vc, cBand, true, "c");
     const paS = lanePts(va, aBand, false, "a");
     const paJ = lanePts(va, aBand, true, "a");
     const pc = blendLanePts(pcS, pcJ, jagC);
     const pa = blendLanePts(paS, paJ, jagA);
+    const gpcS = lanePts(ggc, cBand, false, "c");
+    const gpcJ = lanePts(ggc, cBand, true, "c");
+    const gpaS = lanePts(gga, aBand, false, "a");
+    const gpaJ = lanePts(gga, aBand, true, "a");
+    const gpc = blendLanePts(gpcS, gpcJ, ghostJgC);
+    const gpa = blendLanePts(gpaS, gpaJ, ghostJgA);
     const layer = document.getElementById("fr-layer");
     if (!layer) return;
-    let html = coloredSegments(pc, vc, clsC, jagC > 0.5, false);
+    let html = coloredSegments(gpc, ggc, "fr-ghost-c", ghostJgC > 0.5, false, {
+      sw: 4.5,
+      opacity: GHOST_LINE_OP,
+    });
+    html += coloredSegments(gpa, gga, "fr-ghost-a", ghostJgA > 0.5, false, {
+      sw: 4.5,
+      opacity: GHOST_LINE_OP,
+    });
+    html += coloredSegments(pc, vc, clsC, jagC > 0.5, false);
     html += coloredSegments(pa, va, clsA, jagA > 0.5, false);
     vc.forEach((v, i) => {
       html += `<circle class="fr-dot fr-main-c-dot" data-stage="${i}" data-which="c" cx="${STAGE_X[i]}" cy="${valueToY(cBand, v)}" r="7" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
@@ -724,6 +794,10 @@
     const fromA = frustrationVals("a", fromView);
     const toC = frustrationVals("c", toView);
     const toA = frustrationVals("a", toView);
+    const ghostStartC = frustrationVals("c", fromView === "before" ? "after" : "before");
+    const ghostStartA = frustrationVals("a", fromView === "before" ? "after" : "before");
+    const ghostEndC = frustrationVals("c", toView === "before" ? "after" : "before");
+    const ghostEndA = frustrationVals("a", toView === "before" ? "after" : "before");
     const dur = 820;
     const t0 = performance.now();
     const focusStage = frustrationStageForStep(step);
@@ -748,7 +822,22 @@
       const va = mix(fromA, toA);
       const jagTo = toView === "before" ? e : 1 - e;
       const jagFrom = toView === "before" ? 1 - e : e;
-      renderMorphFrame(vc, va, jagTo, jagFrom, "fr-main-c", "fr-main-a");
+      const ggc = mix(ghostStartC, ghostEndC);
+      const gga = mix(ghostStartA, ghostEndA);
+      const ghostJagTo = toView === "before" ? 1 - e : e;
+      const ghostJagFrom = toView === "before" ? e : 1 - e;
+      renderMorphFrame(
+        vc,
+        va,
+        jagTo,
+        jagFrom,
+        ggc,
+        gga,
+        ghostJagTo,
+        ghostJagFrom,
+        "fr-main-c",
+        "fr-main-a"
+      );
 
       const si = frustrationStageForStep(step);
       syncMorphGauges(si, vc, va, e);
@@ -1287,7 +1376,12 @@
       el.style.visibility = show ? "visible" : "hidden";
     });
 
-    document.getElementById("compare-legend").classList.toggle("is-hidden", step.id !== "compare");
+    const compareLeg = document.getElementById("compare-legend");
+    if (compareLeg) {
+      const showLeg = step.id === "compare";
+      compareLeg.classList.toggle("is-hidden", !showLeg);
+      compareLeg.setAttribute("aria-hidden", showLeg ? "false" : "true");
+    }
 
     const focusStage = step.stage != null ? step.stage : -1;
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);

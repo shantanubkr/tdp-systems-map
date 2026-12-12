@@ -737,41 +737,64 @@ body::after {
 
 .compare-legend {
   position: absolute;
-  right: 48px;
-  bottom: 56px;
+  right: 16px;
+  bottom: 10px;
+  z-index: 24;
   display: flex;
-  gap: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  background: var(--cream);
-  padding: 6px 12px;
+  line-height: 1.25;
+  background: #fef0d5f0;
+  padding: 8px 12px 9px;
   border-radius: 8px;
   border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  pointer-events: none;
 }
 
 .compare-legend.is-hidden {
   display: none;
 }
 
-.lg-before::before {
-  content: "";
-  display: inline-block;
-  width: 22px;
-  height: 3px;
-  background: var(--ink);
-  margin-right: 6px;
-  vertical-align: middle;
-}
-
+.lg-before::before,
 .lg-after::before {
   content: "";
   display: inline-block;
-  width: 26px;
-  height: 0;
-  border-top: 3px dashed var(--ink);
-  margin-right: 6px;
+  width: 30px;
+  height: 4px;
+  margin-right: 8px;
   vertical-align: middle;
+}
+
+.lg-before::before {
+  background: var(--ink);
+}
+
+.lg-after::before {
+  height: 0;
+  border-top: 4px dashed var(--ink);
   opacity: 0.92;
+}
+
+.intervention-callout.callout-nudge-left {
+  transform: translateX(calc(-50% - var(--callout-nudge, 0px))) rotate(-1deg);
+}
+
+.intervention-callout.callout-nudge-right {
+  transform: translateX(calc(-50% + var(--callout-nudge, 0px))) rotate(-1deg);
+}
+
+.intervention-callout.callout-hidden {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#fr-layer .fr-seg.fr-ghost-c,
+#fr-layer .fr-seg.fr-ghost-a {
+  pointer-events: none;
 }
 
 .fr-color-key {
