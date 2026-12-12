@@ -59,16 +59,21 @@
     return INTERVENTIONS.find((inv) => inv.stage === i);
   }
 
+  const CALLOUT_STACK_H = 112;
+  const CALLOUT_SINGLE_H = 42;
+  const STACK_LAYOUT_GAP = 30;
+
   function calloutHeight(inv) {
     if (!inv) return 0;
-    return inv.stack ? 92 : 36;
+    return inv.stack ? CALLOUT_STACK_H : CALLOUT_SINGLE_H;
   }
 
   function stageStackLayout(i) {
     const inv = interventionForStage(i);
     const titleTop = pathTop;
-    const numTop = titleTop - STAGE_GAP - STAGE_NUM_H - 6;
-    const calloutTop = inv != null ? numTop - STAGE_GAP - calloutHeight(inv) - 4 : null;
+    const numTop = titleTop - STACK_LAYOUT_GAP - STAGE_NUM_H;
+    const calloutTop =
+      inv != null ? numTop - STACK_LAYOUT_GAP - calloutHeight(inv) : null;
     const iconsTop = iconsSlotTop;
     const iconsBottom = iconsTop + ICON_SLOT_H;
     const stackTop = calloutTop != null ? calloutTop : numTop;
@@ -98,12 +103,13 @@
       }
     }
     let pick = null;
-    for (let r = 0; r <= 0; r++) {
+    for (let r = 2; r >= 0; r--) {
       const i0 = Math.max(0, focus - r);
       const i1 = Math.min(STAGE_N - 1, focus + r);
       const col = stageColumnBox(i0, i1);
       const kEst = Math.min((vw - pad * 2) / col.w, (vh - pad * 2) / h);
       pick = { x: col.x, y, w: col.w, h, i0, i1, kEst };
+      if (kEst >= 0.42) break;
     }
     return pick || { x: 0, y, w: MAP_W, h, i0: 0, i1: STAGE_N - 1, kEst: 0.1 };
   }
@@ -119,6 +125,24 @@
     const yForA = targetAy - ay * st.k;
     const y = yForC * 0.55 + yForA * 0.45;
     camera.setState({ k: st.k, x: st.x, y });
+  }
+
+  function syncOverviewPersonaScale() {
+    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    if (!on) {
+      world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
+        img.style.height = "";
+        img.style.maxWidth = "";
+      });
+      return;
+    }
+    const k = Math.max(0.06, camera.getState().k);
+    const targetPx = 152;
+    const h = Math.min(880, targetPx / k);
+    world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
+      img.style.height = `${h}px`;
+      img.style.maxWidth = `${Math.round(h * 0.68)}px`;
+    });
   }
 
   function syncStageColumnsInView() {
@@ -1424,6 +1448,8 @@
         if (step.stage != null) {
           refineStageCameraVert(step.stage);
           syncStageColumnsInView();
+        } else {
+          syncOverviewPersonaScale();
         }
         alignPersonaPinboard(step);
         updatePanelScrollFade();
@@ -1441,6 +1467,8 @@
       refineStageCameraVert(step.stage);
       syncStageColumnsInView();
       alignPersonaPinboard(step);
+    } else if (step.id === "overview" || step.id === "compare") {
+      syncOverviewPersonaScale();
     }
   }
 
@@ -1593,6 +1621,8 @@
       refineStageCameraVert(step.stage);
       syncStageColumnsInView();
       alignPersonaPinboard(step);
+    } else {
+      syncOverviewPersonaScale();
     }
     updatePanelScrollFade();
   });
