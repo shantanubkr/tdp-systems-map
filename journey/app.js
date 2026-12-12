@@ -16,7 +16,7 @@
   const FR_PAD = 16;
   const TITLE_SLOT_H = 58;
   const ICON_ROW_H = 48;
-  const ICON_GRID_H = 90;
+  const ICON_GRID_H = 98;
   const DETAIL_PANEL_H = 300;
   const NEIGHBOR_PEEK = 0.3;
 
@@ -27,7 +27,7 @@
   const frLane = ((inner - pathBlock - gap * 2) / 2) * 0.7;
   const pathTop = bodyTop + frLane + gap;
   const iconsSlotTop = pathTop + TITLE_SLOT_H;
-  const pathY = iconsSlotTop + ICON_GRID_H + 12;
+  const pathY = iconsSlotTop + ICON_GRID_H + 20;
   const pathBottom = pathTop + pathBlock;
   const detailTop = pathY + 26;
   const cBand = { top: bodyTop, bottom: pathTop - gap };
@@ -84,10 +84,18 @@
 
   function lanePts(vals, band, before, which) {
     const rng = which === "c" ? rngC : rngA;
-    const base = vals.map((v, i) => ({
-      x: STAGE_X[i] + (before ? (rng() - 0.5) * 3 : (rng() - 0.5) * 1.5),
-      y: valueToY(band, v) + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2),
-    }));
+    const base = vals.map((v, i) => {
+      let y = valueToY(band, v);
+      if (before && i > 0 && i < vals.length - 1) {
+        y += (i % 2 === 0 ? 1 : -1) * (20 + rng() * 6);
+      } else if (!before) {
+        y += (rng() - 0.5) * 4;
+      }
+      return {
+        x: STAGE_X[i] + (before ? (rng() - 0.5) * 4 : (rng() - 0.5) * 2),
+        y,
+      };
+    });
     let pts = [base[0]];
     for (let i = 0; i < base.length - 1; i++) {
       const seg = jaggedSegment(base[i], base[i + 1], band, which, before);
@@ -451,6 +459,13 @@
     if (step.id === "compare") renderFrustration(v, true);
     else if (animate) morphView(v);
     else renderFrustration(v, false);
+    const st = D.presentation[stepIndex];
+    if (st.stage != null) {
+      requestAnimationFrame(() => {
+        const shot = tourShot(st);
+        camera.flyToBox(shot.box, viewportMargin(), 0, true);
+      });
+    }
   }
 
   function applyContent() {
@@ -494,6 +509,7 @@
     });
 
     world.querySelectorAll(".sticky-note").forEach((el) => {
+      if (el.style.visibility === "hidden") return;
       const si = +el.dataset.sticky;
       const stage = D.stickies[si]?.stage;
       let show = viewMode === "before" && (wide || step.id === "compare");
