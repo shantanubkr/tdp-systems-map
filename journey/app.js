@@ -418,7 +418,7 @@
     const token = ++stageLabelLayoutToken;
     const run = () => {
       if (token !== stageLabelLayoutToken) return;
-      syncCalloutFit();
+      syncStageColumnsInView();
     };
     run();
     requestAnimationFrame(run);
@@ -1366,7 +1366,6 @@
         }
         if (step.stage != null) {
           syncStageColumnsInView();
-          syncCalloutFit();
           alignPersonaPinboard(step);
           enforcePersonaContentGap();
         }
