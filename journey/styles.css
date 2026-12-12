@@ -265,6 +265,28 @@ body::after {
 
 .app.step-stage-focus .stage-col:not(.dim) .stage-detail {
   font-size: 13px;
+  z-index: 24;
+}
+
+.app.step-stage-focus #fr-layer .fr-poly,
+.app.step-stage-focus #fr-layer .fr-fill {
+  opacity: 0.15;
+}
+
+.app.step-stage-focus .stage-col:not(.dim) .detail-cols {
+  background: var(--cream);
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px #4700081f, 0 10px 28px #47000814;
+}
+
+.stage-icons.icons-row.icons-row-four {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.stage-icons.icons-row-four .icon-btn {
+  padding: 2px;
 }
 
 .what-happens {
