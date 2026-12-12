@@ -14,20 +14,26 @@
   const PANEL_INSET = 32;
   const LANE_RAIL_W = 248;
   const FR_PAD = 16;
-  const STAGE_ZOOM_K = 2.42;
+  const TITLE_SLOT_H = 58;
+  const ICON_ROW_H = 48;
+  const ICON_GRID_H = 98;
+  const DETAIL_PANEL_H = 300;
+  const NEIGHBOR_PEEK = 0.3;
 
   const bodyTop = MAP_TOP + PANEL_INSET + 2;
   const gap = 10;
-  const pathBlock = 212;
+  const pathBlock = 228;
   const inner = MAP_H - MAP_TOP - PANEL_INSET * 2 - 6;
   const frLane = ((inner - pathBlock - gap * 2) / 2) * 0.7;
   const pathTop = bodyTop + frLane + gap;
-  const pathY = pathTop + 126;
+  const iconsSlotTop = pathTop + TITLE_SLOT_H;
+  const pathY = iconsSlotTop + ICON_GRID_H + 20;
   const pathBottom = pathTop + pathBlock;
+  const detailTop = pathY + 26;
   const cBand = { top: bodyTop, bottom: pathTop - gap };
   const aBand = { top: pathBottom + gap, bottom: pathBottom + gap + frLane };
-  const mapCenterY = (cBand.top + aBand.bottom) / 2;
-  const stageFocusY = (pathTop + pathBottom) / 2 + 24;
+
+  const overviewMapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
 
   function mulberry32(a) {
     return function () {
@@ -68,7 +74,7 @@
       const t = j / (extras + 1);
       const x = a.x + (b.x - a.x) * t + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2);
       const baseY = a.y + (b.y - a.y) * t;
-      const amp = before ? 18 + rng() * 22 : 4 + rng() * 5;
+      const amp = before ? 18 + rng() * 10 : 4 + rng() * 2;
       const sign = j % 2 === 1 ? 1 : -1;
       out.push({ x, y: clampBandY(baseY + sign * amp, band) });
     }
@@ -78,10 +84,18 @@
 
   function lanePts(vals, band, before, which) {
     const rng = which === "c" ? rngC : rngA;
-    const base = vals.map((v, i) => ({
-      x: STAGE_X[i] + (before ? (rng() - 0.5) * 3 : (rng() - 0.5) * 1.5),
-      y: valueToY(band, v) + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2),
-    }));
+    const base = vals.map((v, i) => {
+      let y = valueToY(band, v);
+      if (before && i > 0 && i < vals.length - 1) {
+        y += (i % 2 === 0 ? 1 : -1) * (20 + rng() * 6);
+      } else if (!before) {
+        y += (rng() - 0.5) * 4;
+      }
+      return {
+        x: STAGE_X[i] + (before ? (rng() - 0.5) * 4 : (rng() - 0.5) * 2),
+        y,
+      };
+    });
     let pts = [base[0]];
     for (let i = 0; i < base.length - 1; i++) {
       const seg = jaggedSegment(base[i], base[i + 1], band, which, before);
@@ -100,6 +114,9 @@
       "Accused appears, gets bail": ["Accused appears,", "gets bail"],
       "Hearings and trial": ["Hearings and", "trial"],
       "Judgment or settlement": ["Judgment or", "settlement"],
+      "Demand notice with First Step pack": ["Demand notice", "with First Step pack"],
+      "Mediator or Lok Adalat": ["Mediator or", "Lok Adalat"],
+      "No longer needed if settled": ["No longer needed", "if settled"],
     };
     if (parts[label]) return parts[label].map(esc).join("<br/>");
     const words = label.split(" ");
@@ -226,48 +243,49 @@
       s += `<div class="sticky-note sticky-before-only" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
     });
 
-    const titleTop = pathTop + 2;
-    const iconsTop = pathTop + 56;
-
-    const quoteCtop = cBand.top - MAP_TOP + 6;
-    const quoteAtop = aBand.top - MAP_TOP + 6;
+    function quoteBlock(st) {
+      let q = "";
+      if (st.complainantQuote) {
+        q += `<div class="quote-card complainant"><span class="quote-who">${esc(quoteLabel(st.complainantQuote))}</span><p>${esc(st.complainantQuote.text)}</p></div>`;
+      }
+      if (st.accusedQuote) {
+        q += `<div class="quote-card accused"><span class="quote-who">${esc(quoteLabel(st.accusedQuote))}</span><p>${esc(st.accusedQuote.text)}</p></div>`;
+      }
+      (st.otherQuotes || []).forEach((oq) => {
+        q += `<div class="quote-card other"><span class="quote-who">${esc(quoteLabel(oq))}</span><p>${esc(oq.text)}</p></div>`;
+      });
+      return q ? `<div class="detail-quote">${q}</div>` : `<div class="detail-quote detail-quote-empty"></div>`;
+    }
 
     for (let i = 0; i < STAGE_N; i++) {
       const st = D.stages[i];
       const left = STAGE_X[i] - COL_W / 2;
       const iconArts = iconsForStage(i, "before");
       const icons = renderIconButtons(i, iconArts);
-      const iconRowsFocus = Math.max(1, Math.ceil(iconArts.length / 2));
-      const iconRowsOverview = Math.max(1, Math.ceil(Math.min(iconArts.length, 2) / 2));
-      const narrativeTop = pathTop + 56 + iconRowsOverview * 48;
-
-      let quotes = "";
-      if (st.complainantQuote) {
-        quotes += `<div class="quote-card complainant" style="top:${quoteCtop}px"><span class="quote-who">${esc(quoteLabel(st.complainantQuote))}</span><p>${esc(st.complainantQuote.text)}</p></div>`;
-      }
-      if (st.accusedQuote) {
-        quotes += `<div class="quote-card accused" style="top:${quoteAtop}px"><span class="quote-who">${esc(quoteLabel(st.accusedQuote))}</span><p>${esc(st.accusedQuote.text)}</p></div>`;
-      }
-      (st.otherQuotes || []).forEach((q) => {
-        quotes += `<div class="quote-card other lane-quote" style="top:${quoteCtop}px"><span class="quote-who">${esc(quoteLabel(q))}</span><p>${esc(q.text)}</p></div>`;
-      });
+      const gridCls = iconArts.length >= 4 ? "icons-grid" : "icons-row";
 
       const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
       const tlim = st.timeLimit
         ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
         : "";
 
-      s += `<div class="stage-col" data-stage="${i}" data-rows-overview="${iconRowsOverview}" data-rows-focus="${iconRowsFocus}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
-        <h3 class="stage-name" style="top:${titleTop}px">${stageTitle(st.name)}</h3>
-        <div class="stage-icons" style="top:${iconsTop}px">${icons}</div>
+      s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
+        <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
+          <h3 class="stage-name">${stageTitle(st.name)}</h3>
+        </div>
+        <div class="stage-icons ${gridCls}" style="top:${iconsSlotTop}px;height:${ICON_GRID_H}px">${icons}</div>
         <button type="button" class="pn" data-stage="${i}" style="top:${pathY}px" aria-label="Focus ${esc(st.name)}"></button>
-        ${quotes}
-        <div class="stage-detail" style="top:${narrativeTop}px">
-          <p class="what-happens">${esc(st.whatHappens)}</p>
-          <div class="people-chips">${people}</div>
-          ${tlim}
-          <p class="narrative-line"></p>
-          <button type="button" class="btn-changed" data-stage="${i}">What we changed</button>
+        <div class="stage-detail" style="top:${detailTop}px">
+          <div class="detail-cols">
+            <div class="detail-left">
+              <p class="what-happens">${esc(st.whatHappens)}</p>
+              <div class="people-chips">${people}</div>
+              ${tlim}
+              <p class="narrative-line"></p>
+              <button type="button" class="btn-changed" data-stage="${i}">What we changed</button>
+            </div>
+            ${quoteBlock(st)}
+          </div>
         </div>
       </div>`;
     }
@@ -352,37 +370,40 @@
     morphAnim = requestAnimationFrame(step);
   }
 
-  function tourShot(step) {
-    const full = {
-      x: 6,
-      y: MAP_TOP + 2,
-      w: STAGE_X[7] + COL_W / 2 + 32,
-      h: aBand.bottom - MAP_TOP + 20,
+  function stageFocusBox(i) {
+    const peek = COL_W * NEIGHBOR_PEEK;
+    return {
+      x: STAGE_X[i] - COL_W / 2 - peek,
+      y: pathTop - 16,
+      w: COL_W + peek * 2,
+      h: detailTop + DETAIL_PANEL_H - (pathTop - 16),
     };
+  }
+
+  function tourShot(step) {
     switch (step.id) {
       case "overview":
       case "compare":
-        return { kind: "box", box: full, pad: 22, ms: 840, solo: false };
+        return { kind: "box", box: overviewMapBox, pad: 36, ms: 840, solo: false };
       case "personas":
         return {
           kind: "box",
           box: { x: 0, y: MAP_TOP, w: 580, h: MAP_H - MAP_TOP },
-          pad: 24,
+          pad: 28,
           ms: 780,
           solo: true,
         };
       default:
         if (step.stage != null) {
-          return {
-            kind: "center",
-            cx: STAGE_X[step.stage],
-            cy: stageFocusY,
-            k: STAGE_ZOOM_K,
-            ms: 720,
-          };
+          return { kind: "box", box: stageFocusBox(step.stage), pad: null, ms: 720, solo: true };
         }
-        return { kind: "box", box: full, pad: 22, ms: 800, solo: false };
+        return { kind: "box", box: overviewMapBox, pad: 36, ms: 800, solo: false };
     }
+  }
+
+  function viewportMargin() {
+    const v = camera.view();
+    return Math.round(Math.min(v.vw, v.vh) * 0.1);
   }
 
   function parseStepFromUrl() {
@@ -438,6 +459,13 @@
     if (step.id === "compare") renderFrustration(v, true);
     else if (animate) morphView(v);
     else renderFrustration(v, false);
+    const st = D.presentation[stepIndex];
+    if (st.stage != null) {
+      requestAnimationFrame(() => {
+        const shot = tourShot(st);
+        camera.flyToBox(shot.box, viewportMargin(), 0, true);
+      });
+    }
   }
 
   function applyContent() {
@@ -452,7 +480,12 @@
       const narrative = col.querySelector(".narrative-line");
       if (narrative) narrative.textContent = line;
       const iconsEl = col.querySelector(".stage-icons");
-      if (iconsEl) iconsEl.innerHTML = renderIconButtons(i, iconsForStage(i, viewMode));
+      if (iconsEl) {
+        const arts = iconsForStage(i, viewMode);
+        iconsEl.innerHTML = renderIconButtons(i, arts);
+        iconsEl.classList.toggle("icons-grid", arts.length >= 4);
+        iconsEl.classList.toggle("icons-row", arts.length > 0 && arts.length < 4);
+      }
     });
   }
 
@@ -466,15 +499,9 @@
     app.classList.toggle("step-personas", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
 
-    const detailBase = pathY + 22;
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
       col.classList.toggle("dim", !wide && focus >= 0 && stageIdx !== focus);
-      const arts = iconsForStage(stageIdx, viewMode);
-      const rows = Math.max(1, Math.ceil(arts.length / 2));
-      const top = detailBase + rows * 46 + (detailOn && stageIdx === focus ? 8 : 0);
-      const det = col.querySelector(".stage-detail");
-      if (det) det.style.top = `${top}px`;
     });
 
     world.querySelectorAll(".persona-allies").forEach((el) => {
@@ -482,6 +509,7 @@
     });
 
     world.querySelectorAll(".sticky-note").forEach((el) => {
+      if (el.style.visibility === "hidden") return;
       const si = +el.dataset.sticky;
       const stage = D.stickies[si]?.stage;
       let show = viewMode === "before" && (wide || step.id === "compare");
@@ -616,16 +644,68 @@
     document.getElementById("step-title").textContent = step.title;
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     applyStepLayers(step);
+    const pad = shot.pad == null ? viewportMargin() : shot.pad;
     const onEnd = (e) => {
       if (e >= 1) {
         navLock = false;
         syncNavButtons();
+        requestAnimationFrame(() => runLayoutQA(step));
       }
     };
-    if (shot.kind === "center") {
-      camera.flyToCenter(shot.cx, shot.cy, shot.k, userNav ? shot.ms : 0, onEnd);
-    } else {
-      camera.flyToBox(shot.box, shot.pad, userNav ? shot.ms : 0, shot.solo, onEnd);
+    camera.flyToBox(shot.box, pad, userNav ? shot.ms : 0, shot.solo, onEnd);
+  }
+
+  function rectsOverlap(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+
+  function runLayoutQA(step) {
+    const qaOn =
+      new URLSearchParams(location.search).get("qa") === "1" || window.__JOURNEY_QA__;
+    const vp = viewport.getBoundingClientRect();
+    const ins = { t: 72, b: 58, l: 16, r: 16 };
+    const safe = {
+      left: vp.left + ins.l,
+      top: vp.top + ins.t,
+      right: vp.right - ins.r,
+      bottom: vp.bottom - ins.b,
+    };
+    const issues = [];
+    const blocks = world.querySelectorAll(
+      ".stage-name, .stage-icons, .stage-detail, .quote-card, .what-happens, .sticky-note, .title-slot"
+    );
+    blocks.forEach((el) => {
+      if (el.offsetParent === null && !el.closest(".stage-col:not(.dim)")) return;
+      if (step.stage != null && !el.closest(`.stage-col[data-stage="${step.stage}"]`) && step.id !== "overview" && step.id !== "compare") {
+        if (el.closest(".stage-col.dim")) return;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      if (r.right < safe.left || r.left > safe.right || r.bottom < safe.top || r.top > safe.bottom) {
+        issues.push(`off-screen: ${el.className}`);
+      }
+    });
+    const vis = [...blocks].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2 && rectsOverlap(r, safe);
+    });
+    for (let i = 0; i < vis.length; i++) {
+      for (let j = i + 1; j < vis.length; j++) {
+        const a = vis[i].getBoundingClientRect();
+        const b = vis[j].getBoundingClientRect();
+        if (a.width < 3 || b.width < 3) continue;
+        if (vis[i].contains(vis[j]) || vis[j].contains(vis[i])) continue;
+        if (rectsOverlap(a, b)) {
+          issues.push(`overlap: ${vis[i].className} x ${vis[j].className}`);
+        }
+      }
+    }
+    if (issues.length) {
+      const msg = `Journey layout QA (${step.id}): ${issues.slice(0, 8).join("; ")}`;
+      if (qaOn) console.error(msg);
+      else console.warn(msg);
+    } else if (qaOn) {
+      console.info(`Journey layout QA ok: ${step.id}`);
     }
   }
 
