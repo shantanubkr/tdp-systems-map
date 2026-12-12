@@ -423,6 +423,7 @@
     run();
     requestAnimationFrame(run);
     requestAnimationFrame(() => requestAnimationFrame(run));
+    window.setTimeout(run, 120);
   }
 
   function syncOverviewPersonaScale() {
@@ -559,14 +560,31 @@
     }
     const vp = viewport.getBoundingClientRect();
     const margin = MAP_EDGE_FADE_PX + 12;
+    const safeL = vp.left + MAP_EDGE_FADE_PX + 6;
+    const safeR = vp.right - MAP_EDGE_FADE_PX - 6;
     world.querySelectorAll(".stage-col").forEach((col) => {
+      if (col.classList.contains("stage-current")) {
+        col.classList.remove("col-clipped");
+        return;
+      }
       const r = col.getBoundingClientRect();
-      const full =
+      let full =
         r.width > 12 &&
         r.left >= vp.left + margin &&
         r.right <= vp.right - margin;
-      const current = col.classList.contains("stage-current");
-      col.classList.toggle("col-clipped", !full && !current);
+      if (full) {
+        for (const sel of [".stage-num", ".stage-name", ".intervention-callout"]) {
+          const el = col.querySelector(sel);
+          if (!el || el.classList.contains("callout-hidden")) continue;
+          const cr = el.getBoundingClientRect();
+          if (cr.width < 2 || cr.height < 2) continue;
+          if (cr.left < safeL - 0.5 || cr.right > safeR + 0.5) {
+            full = false;
+            break;
+          }
+        }
+      }
+      col.classList.toggle("col-clipped", !full);
     });
     syncCalloutFit();
   }
