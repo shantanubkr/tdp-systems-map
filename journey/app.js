@@ -617,7 +617,7 @@
     return `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
   }
 
-  const GHOST_LINE_OP = 0.17;
+  const GHOST_LINE_OP = 0.13;
 
   function coloredSegments(pts, vals, cls, beforeLine, compareAfter, opts) {
     const o = opts || {};
@@ -642,7 +642,7 @@
     const beforeLine = ghostView === "before";
     const pts = lanePts(vals, band, beforeLine, which);
     return coloredSegments(pts, vals, `fr-ghost-${which}`, beforeLine, false, {
-      sw: 4.5,
+      sw: 3.5,
       opacity: GHOST_LINE_OP,
     });
   }
@@ -753,11 +753,11 @@
     const layer = document.getElementById("fr-layer");
     if (!layer) return;
     let html = coloredSegments(gpc, ggc, "fr-ghost-c", ghostJgC > 0.5, false, {
-      sw: 4.5,
+      sw: 3.5,
       opacity: GHOST_LINE_OP,
     });
     html += coloredSegments(gpa, gga, "fr-ghost-a", ghostJgA > 0.5, false, {
-      sw: 4.5,
+      sw: 3.5,
       opacity: GHOST_LINE_OP,
     });
     html += coloredSegments(pc, vc, clsC, jagC > 0.5, false);
@@ -812,7 +812,7 @@
 
     applyContent();
     if (stagePanelMode === "stage" && step.stage != null) syncStagePanel(step);
-    else refreshStagePanelNarrative(step, true);
+    else refreshStagePanelContent(step, true);
 
     function stepFrame(now) {
       const u = Math.min(1, (now - t0) / dur);
@@ -962,6 +962,36 @@
     return html;
   }
 
+  function stagePanelShowChangedFoot(step) {
+    return step.stage != null && viewMode === "after" && !!interventionForStage(step.stage);
+  }
+
+  function panelArtefactsHtml(stageIdx, view) {
+    const arts = iconsForStage(stageIdx, view);
+    if (!arts.length) return "";
+    const items = arts
+      .map((a) => {
+        const key = artefactKey(stageIdx, a) || a.icon;
+        const k = D.artefactByKey[key] ? key : artefactKey(stageIdx, a);
+        return `<button type="button" class="panel-artefact-btn" data-artefact="${esc(k || "")}">${iconImg(a.icon, 26)}<span class="panel-artefact-name">${esc(a.name)}</span></button>`;
+      })
+      .join("");
+    return `<section class="panel-artefacts"><h3>Artefacts involved</h3><div class="panel-artefact-list">${items}</div></section>`;
+  }
+
+  function buildStagePanelBodyHtml(step) {
+    const st = D.stages[step.stage];
+    const copy = panelStageCopy(step.stage, viewMode);
+    const people = copy.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
+    const timeSec = copy.timeLimit
+      ? `<section class="panel-time"><h3>Time</h3><p>${esc(copy.timeLimit.text)}</p></section>`
+      : "";
+    return `${timeSec}
+      <section class="panel-people"><h3>People involved</h3><div class="people-chips">${people}</div></section>
+      ${panelArtefactsHtml(step.stage, viewMode)}
+      ${panelQuotesHtml(st)}`;
+  }
+
   function panelQuotesHtml(st) {
     const blocks = [];
     if (st.complainantQuote?.text) {
@@ -1018,28 +1048,31 @@
     closeStagePanelOverlay();
     syncPanelHead(step.stage);
     document.getElementById("stage-panel-body").innerHTML = htmlArtefactPanel(key, step.stage);
-    syncStagePanelFoot(false);
+    syncStagePanelFoot(null);
     document.getElementById("stage-panel-back")?.addEventListener("click", () => {
       stagePanelMode = "stage";
       syncStagePanel(step);
     });
   }
 
-  function refreshStagePanelNarrative(step, animate) {
+  function refreshStagePanelContent(step, animate) {
     if (!stagePanelActive(step) || stagePanelMode !== "stage") return;
-    const copy = panelStageCopy(step.stage, viewMode);
-    const line = copy.narrative;
-    const heading = copy.narrativeLabel;
-    const sec = document.querySelector("#stage-panel-body .panel-narrative");
-    if (!sec) return;
-    const h = sec.querySelector("h3");
-    const p = sec.querySelector(".narrative-line");
-    if (h) h.textContent = heading;
-    if (p) {
-      if (animate) p.classList.add("narrative-fade");
-      p.textContent = line;
-      if (animate) window.setTimeout(() => p.classList.remove("narrative-fade"), 720);
+    syncPanelHead(step.stage);
+    syncStagePanelFoot(step);
+    const body = document.getElementById("stage-panel-body");
+    const html = buildStagePanelBodyHtml(step);
+    if (animate && !prefersReducedMotion()) {
+      body.classList.add("panel-body-out");
+      window.setTimeout(() => {
+        body.innerHTML = html;
+        body.classList.remove("panel-body-out");
+        body.classList.add("panel-body-in");
+        window.setTimeout(() => body.classList.remove("panel-body-in"), 360);
+      }, 200);
+    } else {
+      body.innerHTML = html;
     }
+    updatePanelScrollFade();
   }
 
   function syncPanelHead(stageIdx, titleOverride) {
@@ -1056,9 +1089,11 @@
     document.getElementById("stage-panel-title").textContent = titleOverride || meta.primary;
   }
 
-  function syncStagePanelFoot(show) {
+  function syncStagePanelFoot(step) {
     const foot = document.querySelector(".stage-panel-foot");
-    if (foot) foot.classList.toggle("is-hidden", !show);
+    if (!foot) return;
+    const show = step && stagePanelShowChangedFoot(step);
+    foot.classList.toggle("is-hidden", !show);
   }
 
   function syncBottomBarTitle(step) {
@@ -1088,35 +1123,17 @@
     if (!on) {
       closeStagePanelOverlay();
       stagePanelMode = "stage";
-      syncStagePanelFoot(false);
+      syncStagePanelFoot(null);
       return;
     }
     if (stagePanelMode === "artefact") return;
     stagePanelMode = "stage";
     closeStagePanelOverlay();
-    const st = D.stages[step.stage];
-    const copy = panelStageCopy(step.stage, viewMode);
     syncPanelHead(step.stage);
-    syncStagePanelFoot(true);
-    const people = copy.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
-    const tlim = copy.timeLimit
-      ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(copy.timeLimit.text)}</p>`
-      : "";
-    document.getElementById("stage-panel-body").innerHTML = `
-      <section>
-        <h3>What happens</h3>
-        <p>${esc(copy.whatHappens)}</p>
-      </section>
-      <section>
-        <h3>People involved</h3>
-        <div class="people-chips">${people}</div>
-      </section>
-      ${tlim ? `<section>${tlim}</section>` : ""}
-      ${panelQuotesHtml(st)}
-      <section class="panel-narrative">
-        <h3>${copy.narrativeLabel}</h3>
-        <p class="narrative-line">${esc(copy.narrative)}</p>
-      </section>`;
+    syncStagePanelFoot(step);
+    document.getElementById("stage-panel-body").innerHTML = buildStagePanelBodyHtml(step);
+    const scroll = document.getElementById("stage-panel-scroll");
+    if (scroll) scroll.scrollTop = 0;
     updatePanelScrollFade();
   }
 
@@ -1289,7 +1306,7 @@
     if (step.id === "compare") {
       applyContent();
       renderMapGraphics(v, true, frustrationStageForStep(step));
-      refreshStagePanelNarrative(step, false);
+      refreshStagePanelContent(step, false);
       syncPersonaGauges(step);
       syncBottomBarTitle(step);
       if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
@@ -1300,7 +1317,7 @@
       renderMapGraphics(v, false, frustrationStageForStep(step));
       syncInterventionLeaders();
       if (stagePanelMode === "stage") syncStagePanel(step);
-      else refreshStagePanelNarrative(step, false);
+      else refreshStagePanelContent(step, false);
       syncQuotePins();
       syncPersonaGauges(step);
       syncPersonaPinboard(step);
@@ -1336,10 +1353,12 @@
     });
   }
 
-  function applyStepLayers(step) {
+  function applyStepLayers(step, opts) {
+    const o = opts || {};
     const wide = step.id === "overview" || step.id === "compare";
     const focus = step.stage != null ? step.stage : -1;
     const detailOn = focus >= 0;
+    const wasStagePanel = app.classList.contains("stage-panel-open");
 
     app.classList.toggle("step-overview", step.id === "overview");
     app.classList.toggle("step-compare", step.id === "compare");
@@ -1388,10 +1407,15 @@
     else renderMapGraphics(viewMode, false, focusStage);
     syncPersonaGauges(step);
     syncPersonaPinboard(step);
-    world.querySelectorAll(".persona-rail").forEach((rail) => {
-      rail.style.visibility = detailOn ? "hidden" : "visible";
-    });
-    syncStagePanel(step);
+    if (stagePanelActive(step)) {
+      if (o.animatePanel && wasStagePanel && stagePanelMode === "stage") {
+        refreshStagePanelContent(step, true);
+      } else {
+        syncStagePanel(step);
+      }
+    } else {
+      syncStagePanel(step);
+    }
     syncStageHighlight(focus);
     syncQuotePins();
 
@@ -1505,6 +1529,11 @@
       }
     });
     document.getElementById("stage-panel").addEventListener("click", (e) => {
+      const artBtn = e.target.closest(".panel-artefact-btn");
+      if (artBtn?.dataset.artefact) {
+        openArtefactInStagePanel(artBtn.dataset.artefact);
+        return;
+      }
       if (e.target.id === "stage-panel-changed") {
         const step = D.presentation[stepIndex];
         if (step.stage != null) openStageChangedOverlay(step.stage);
@@ -1531,8 +1560,9 @@
     syncNavButtons();
     syncBottomBarTitle(step);
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
-    applyStepLayers(step);
     const shot = tourShot(step);
+    const stepAnim = userNav && !prefersReducedMotion();
+    applyStepLayers(step, { animatePanel: stepAnim });
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
     const onEnd = (e) => {
       if (e >= 1) {
@@ -1553,7 +1583,8 @@
     if (step.stage != null) {
       shot.box = stageViewBox(step.stage, getCameraInsets());
     }
-    camera.flyToBox(shot.box, pad, userNav ? shot.ms : 0, shot.solo, onEnd, {
+    const flyMs = stepAnim ? shot.ms || 820 : 0;
+    camera.flyToBox(shot.box, pad, flyMs, shot.solo, onEnd, {
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
     });
