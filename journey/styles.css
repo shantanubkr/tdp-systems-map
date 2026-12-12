@@ -103,31 +103,33 @@ body::after {
   opacity: 0.12;
 }
 
-.app.view-after .stage-col.grey-stage .stage-name {
-  opacity: 0.55;
-  font-size: 15px;
-  line-height: 1.2;
-  top: auto;
-}
-
 .app.view-after .stage-col.grey-stage .stage-icons {
   display: none;
 }
 
-.stage-name {
+.title-slot {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  width: 288px;
+  width: 286px;
+  z-index: 14;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-name {
+  width: 100%;
   z-index: 14;
   font-family: var(--head);
   font-size: 19px;
   font-weight: 700;
   text-align: center;
-  line-height: 1.22;
+  line-height: 1.14;
   margin: 0;
   background: var(--cream);
-  padding: 6px 10px;
+  padding: 4px 8px 2px;
   border-radius: 8px;
   box-shadow: 0 0 0 3px var(--cream);
 }
@@ -136,13 +138,26 @@ body::after {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 16;
+  width: 276px;
+  pointer-events: none;
+}
+
+.stage-icons.icons-row {
   display: flex;
   gap: 6px;
   justify-content: center;
+  align-items: flex-start;
   flex-wrap: wrap;
-  z-index: 16;
-  max-width: 280px;
-  pointer-events: none;
+  align-content: flex-start;
+}
+
+.stage-icons.icons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  gap: 6px 10px;
+  justify-content: center;
+  align-content: start;
 }
 
 .edges-svg .path-settle-loop {
@@ -172,15 +187,36 @@ body::after {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  width: 292px;
-  font-size: 15px;
-  line-height: 1.45;
+  width: 300px;
+  font-size: 13px;
+  line-height: 1.4;
   z-index: 8;
   pointer-events: auto;
 }
 
+.detail-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.detail-left {
+  min-width: 0;
+}
+
+.detail-quote {
+  min-width: 0;
+}
+
+.detail-quote-empty {
+  display: none;
+}
+
 .app.step-stage-focus .stage-col:not(.dim) .stage-detail {
   display: block;
+  width: 430px;
+  margin-left: -65px;
 }
 
 .app.step-overview .stage-detail,
@@ -189,14 +225,27 @@ body::after {
   display: none !important;
 }
 
-.app.step-overview .stage-name {
-  font-size: 26px;
-  line-height: 1.12;
-  max-width: 270px;
+.app.step-overview .stage-name,
+.app.step-compare .stage-name {
+  font-size: 24px;
+  line-height: 1.1;
 }
 
-.app.step-overview .stage-icons {
-  margin-top: 0;
+.app.view-after.step-overview .stage-col.grey-stage .stage-name,
+.app.view-after.step-compare .stage-col.grey-stage .stage-name {
+  font-size: 24px;
+  opacity: 0.48;
+}
+
+.app.step-overview .lane-name,
+.app.step-compare .lane-name {
+  font-size: 26px;
+}
+
+.app.step-overview .fr-scale,
+.app.step-compare .fr-scale {
+  font-size: 26px;
+  width: 88px;
 }
 
 .app.step-stage-focus .fr-scale {
@@ -208,21 +257,11 @@ body::after {
 }
 
 .app.step-stage-focus .stage-col:not(.dim) .stage-name {
-  font-size: 22px;
+  font-size: 18px;
 }
 
 .app.step-stage-focus .stage-col:not(.dim) .stage-detail {
-  max-height: 340px;
-  overflow-y: auto;
-}
-
-.app.step-stage-focus .stage-col:not(.dim) .what-happens,
-.app.step-stage-focus .stage-col:not(.dim) .narrative-line,
-.app.step-stage-focus .stage-col:not(.dim) .time-limit,
-.app.step-stage-focus .stage-col:not(.dim) .people-chips {
-  background: var(--cream);
-  box-shadow: 0 0 0 5px var(--cream);
-  border-radius: 4px;
+  font-size: 13px;
 }
 
 .what-happens {
@@ -266,17 +305,10 @@ body::after {
 
 .quote-card {
   display: none;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 284px;
-  z-index: 18;
-  max-height: 96px;
-  overflow-y: auto;
   border: 2px solid var(--ink);
   border-radius: 10px;
-  padding: 8px 10px;
-  margin: 0;
+  padding: 8px 9px;
+  margin: 0 0 8px;
   background: var(--peach);
   box-shadow: var(--shadow);
 }
@@ -293,8 +325,15 @@ body::after {
   background: var(--mint);
 }
 
-.app.step-stage-focus .stage-col:not(.dim) .quote-card {
+.app.step-stage-focus .stage-col:not(.dim) .detail-quote .quote-card {
   display: block;
+  max-height: none;
+  overflow: visible;
+}
+
+.app.step-stage-focus .stage-col:not(.dim) .detail-quote .quote-card p {
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .quote-who {
@@ -553,6 +592,14 @@ body::after {
   text-overflow: ellipsis;
 }
 
+.bar-credits {
+  margin: 2px 0 0;
+  font-size: 8px;
+  line-height: 1.25;
+  color: var(--ink2);
+  max-width: 420px;
+}
+
 .bottom-bar .view-toggle {
   position: static;
   transform: none;
@@ -610,16 +657,6 @@ body::after {
   background: var(--butter);
 }
 
-.credits-line {
-  left: 14px;
-  bottom: calc(var(--nav) + 2px);
-  margin: 0;
-  font-size: 9px;
-  color: var(--ink2);
-  max-width: 320px;
-  line-height: 1.25;
-  pointer-events: none;
-}
 
 .sidebar {
   position: fixed;
