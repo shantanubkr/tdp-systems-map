@@ -9,29 +9,28 @@
   const COL_W = 300;
   const STAGE_X = Array.from({ length: STAGE_N }, (_, i) => 268 + i * 308);
   const MAP_W = 2700;
-  const MAP_H = 1020;
-  const MAP_TOP = 16;
-  const PANEL_INSET = 32;
+  const MAP_TOP = 12;
+  const PANEL_INSET = 28;
   const LANE_RAIL_W = 248;
-  const FR_PAD = 16;
+  const FR_PAD = 14;
   const TITLE_SLOT_H = 58;
-  const ICON_ROW_H = 48;
-  const ICON_GRID_H = 98;
+  const ICON_SLOT_H = 50;
   const DETAIL_PANEL_H = 300;
   const NEIGHBOR_PEEK = 0.3;
 
   const bodyTop = MAP_TOP + PANEL_INSET + 2;
-  const gap = 10;
-  const pathBlock = 228;
-  const inner = MAP_H - MAP_TOP - PANEL_INSET * 2 - 6;
-  const frLane = ((inner - pathBlock - gap * 2) / 2) * 0.7;
+  const gap = 12;
+  const pathBlock = 336;
+  const laneInner = 1000;
+  const frLane = Math.round(laneInner * 0.44);
   const pathTop = bodyTop + frLane + gap;
   const iconsSlotTop = pathTop + TITLE_SLOT_H;
-  const pathY = iconsSlotTop + ICON_GRID_H + 20;
+  const pathY = iconsSlotTop + ICON_SLOT_H + 16;
   const pathBottom = pathTop + pathBlock;
   const detailTop = pathY + 26;
   const cBand = { top: bodyTop, bottom: pathTop - gap };
   const aBand = { top: pathBottom + gap, bottom: pathBottom + gap + frLane };
+  const MAP_H = aBand.bottom + PANEL_INSET + 6;
 
   const overviewMapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
 
@@ -66,42 +65,57 @@
     return Math.max(lo, Math.min(hi, y));
   }
 
-  function jaggedSegment(a, b, band, which, before) {
+  function spikeY(y, band) {
+    const margin = 6;
+    return Math.max(band.top - margin, Math.min(band.bottom + margin, y));
+  }
+
+  function jaggedSegment(a, b, segIndex, which, before, band) {
     const rng = which === "c" ? rngC : rngA;
-    const extras = before ? 3 : 1;
     const out = [a];
-    for (let j = 1; j <= extras; j++) {
-      const t = j / (extras + 1);
-      const x = a.x + (b.x - a.x) * t + (before ? (rng() - 0.5) * 5 : (rng() - 0.5) * 2);
+    if (!before) {
+      const jit = 4 + rng() * 2;
+      const sign = segIndex % 2 === 0 ? 1 : -1;
+      for (let j = 1; j <= 2; j++) {
+        const t = j / 3;
+        const x = a.x + (b.x - a.x) * t;
+        const baseY = a.y + (b.y - a.y) * t;
+        out.push({ x, y: spikeY(baseY + sign * jit * (j % 2 ? 1 : -1), band) });
+      }
+      out.push(b);
+      return out;
+    }
+    const spikes = 3;
+    const amps = [24, 26, 22];
+    for (let j = 1; j <= spikes; j++) {
+      const t = j / (spikes + 1);
+      const x = a.x + (b.x - a.x) * t;
       const baseY = a.y + (b.y - a.y) * t;
-      const amp = before ? 18 + rng() * 10 : 4 + rng() * 2;
       const sign = j % 2 === 1 ? 1 : -1;
-      out.push({ x, y: clampBandY(baseY + sign * amp, band) });
+      const amp = amps[j - 1] + ((segIndex + j) % 3) * 0.9;
+      out.push({ x, y: spikeY(baseY + sign * amp, band) });
     }
     out.push(b);
     return out;
   }
 
   function lanePts(vals, band, before, which) {
-    const rng = which === "c" ? rngC : rngA;
-    const base = vals.map((v, i) => {
-      let y = valueToY(band, v);
-      if (before && i > 0 && i < vals.length - 1) {
-        y += (i % 2 === 0 ? 1 : -1) * (20 + rng() * 6);
-      } else if (!before) {
-        y += (rng() - 0.5) * 4;
-      }
-      return {
-        x: STAGE_X[i] + (before ? (rng() - 0.5) * 4 : (rng() - 0.5) * 2),
-        y,
-      };
-    });
+    const base = vals.map((v, i) => ({
+      x: STAGE_X[i],
+      y: valueToY(band, v),
+    }));
     let pts = [base[0]];
     for (let i = 0; i < base.length - 1; i++) {
-      const seg = jaggedSegment(base[i], base[i + 1], band, which, before);
+      const seg = jaggedSegment(base[i], base[i + 1], i, which, before, band);
       pts.push(...seg.slice(1));
     }
-    return pts.map((p) => ({ x: p.x, y: clampBandY(p.y, band) }));
+    return pts.map((p, idx) => ({
+      x: p.x,
+      y:
+        before && idx > 0 && idx < pts.length - 1
+          ? spikeY(p.y, band)
+          : clampBandY(p.y, band),
+    }));
   }
 
   function frustrationVals(which, view) {
@@ -158,11 +172,12 @@
   }
 
   function renderIconButtons(i, arts) {
+    const sz = arts.length >= 4 ? 34 : 40;
     return arts
       .map((a) => {
         const key = artefactKey(i, a) || a.icon;
         const k = D.artefactByKey[key] ? key : artefactKey(i, a);
-        return `<button type="button" class="icon-btn" data-artefact="${esc(k || "")}" title="${esc(a.name)}">${iconImg(a.icon, 40)}</button>`;
+        return `<button type="button" class="icon-btn" data-artefact="${esc(k || "")}" title="${esc(a.name)}">${iconImg(a.icon, sz)}</button>`;
       })
       .join("");
   }
@@ -238,8 +253,8 @@
 
     D.stickies.forEach((st, si) => {
       const sx = STAGE_X[st.stage];
-      const top = st.stage === 6 ? aBand.top + 8 : cBand.top + 4;
-      const left = st.stage === 6 ? sx + 96 : sx - 118;
+      const top = st.stage === 6 ? pathTop + 18 : cBand.top + 8;
+      const left = st.stage === 6 ? sx - 104 : sx - 118;
       s += `<div class="sticky-note sticky-before-only" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
     });
 
@@ -262,8 +277,6 @@
       const left = STAGE_X[i] - COL_W / 2;
       const iconArts = iconsForStage(i, "before");
       const icons = renderIconButtons(i, iconArts);
-      const gridCls = iconArts.length >= 4 ? "icons-grid" : "icons-row";
-
       const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
       const tlim = st.timeLimit
         ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
@@ -273,7 +286,7 @@
         <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
           <h3 class="stage-name">${stageTitle(st.name)}</h3>
         </div>
-        <div class="stage-icons ${gridCls}" style="top:${iconsSlotTop}px;height:${ICON_GRID_H}px">${icons}</div>
+        <div class="stage-icons icons-row" style="top:${iconsSlotTop}px;height:${ICON_SLOT_H}px">${icons}</div>
         <button type="button" class="pn" data-stage="${i}" style="top:${pathY}px" aria-label="Focus ${esc(st.name)}"></button>
         <div class="stage-detail" style="top:${detailTop}px">
           <div class="detail-cols">
@@ -292,9 +305,10 @@
     return s;
   }
 
-  function polySvg(pts, cls, stroke, sw, cap, join) {
+  function polySvg(pts, cls, stroke, sw, cap, join, rough) {
     const points = pts.map((p) => `${p.x},${p.y}`).join(" ");
-    return `<polyline class="${cls}" points="${points}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-linejoin="${join}" filter="url(#ink-rough)"/>`;
+    const filt = rough ? ` filter="url(#ink-rough)"` : "";
+    return `<polyline class="${cls}" points="${points}" data-point-count="${pts.length}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="${cap}" stroke-linejoin="${join}" stroke-miterlimit="12"${filt}/>`;
   }
 
   function fillPath(pts, band) {
@@ -321,13 +335,15 @@
     modes.forEach((m) => {
       const band = m.which === "c" ? cBand : aBand;
       const vals = frustrationVals(m.which, m.view);
-      const pts = lanePts(vals, band, m.view === "today", m.which);
-      const cap = m.view === "today" ? "square" : "round";
-      const join = m.view === "today" ? "miter" : "round";
-      if (!compare && m.view === "today") {
+      const beforeLine = m.view === "today" || m.view === "before";
+      const pts = lanePts(vals, band, beforeLine, m.which);
+      const cap = beforeLine ? "butt" : "round";
+      const join = beforeLine ? "miter" : "round";
+      const sw = beforeLine ? 8 : m.sw;
+      if (!compare && beforeLine) {
         html += `<path class="fr-fill" d="${fillPath(pts, band)}" fill="url(#hatch)" opacity="0.35"/>`;
       }
-      html += polySvg(pts, `fr-poly ${m.cls}`, m.stroke, m.sw, cap, join);
+      html += polySvg(pts, `fr-poly ${m.cls}`, m.stroke, sw, cap, join, !beforeLine);
     });
     layer.innerHTML = html;
     layer.querySelectorAll(".fr-poly").forEach((el) => {
@@ -353,16 +369,18 @@
       const vc = mix(fromC, toC);
       const va = mix(fromA, toA);
       const layer = document.getElementById("fr-layer");
-      const pc = lanePts(vc, bandC, toView !== "after" || e < 0.5, "c");
-      const pa = lanePts(va, bandA, toView !== "after" || e < 0.5, "a");
+      const jag = toView === "before" || (toView === "after" && e < 0.5);
+      const pc = lanePts(vc, bandC, jag, "c");
+      const pa = lanePts(va, bandA, jag, "a");
       const stroke = toView === "after" && u > 0.5 ? SAGE : RED;
       if (layer) {
         layer.innerHTML = "";
         if (toView === "before" || u < 0.6) {
           layer.innerHTML += `<path class="fr-fill" d="${fillPath(pc, bandC)}" fill="url(#hatch)" opacity="${0.35 * (1 - e * (toView === "after" ? 1 : 0))}"/>`;
         }
-        layer.innerHTML += polySvg(pc, "fr-main-c", stroke, 11 - 2 * e, "square", "miter");
-        layer.innerHTML += polySvg(pa, "fr-main-a", stroke, 11 - 2 * e, "square", "miter");
+        const sw = 8 + (1 - e) * 2;
+        layer.innerHTML += polySvg(pc, "fr-main-c", stroke, sw, "butt", "miter", false);
+        layer.innerHTML += polySvg(pa, "fr-main-a", stroke, sw, "butt", "miter", false);
       }
       if (u < 1) morphAnim = requestAnimationFrame(step);
       else renderFrustration(toView, false);
@@ -483,8 +501,9 @@
       if (iconsEl) {
         const arts = iconsForStage(i, viewMode);
         iconsEl.innerHTML = renderIconButtons(i, arts);
-        iconsEl.classList.toggle("icons-grid", arts.length >= 4);
-        iconsEl.classList.toggle("icons-row", arts.length > 0 && arts.length < 4);
+        iconsEl.classList.add("icons-row");
+        iconsEl.classList.remove("icons-grid");
+        iconsEl.classList.toggle("icons-row-four", arts.length >= 4);
       }
     });
   }
@@ -514,7 +533,7 @@
       const stage = D.stickies[si]?.stage;
       let show = viewMode === "before" && (wide || step.id === "compare");
       if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
-      if (stage === 6) show = show || (viewMode === "before" && (focus === 6 || focus === 7));
+      if (detailOn && stage === 6) show = false;
       el.style.visibility = show ? "visible" : "hidden";
     });
 
@@ -675,6 +694,7 @@
       ".stage-name, .stage-icons, .stage-detail, .quote-card, .what-happens, .sticky-note, .title-slot"
     );
     blocks.forEach((el) => {
+      if (getComputedStyle(el).visibility === "hidden") return;
       if (el.offsetParent === null && !el.closest(".stage-col:not(.dim)")) return;
       if (step.stage != null && !el.closest(`.stage-col[data-stage="${step.stage}"]`) && step.id !== "overview" && step.id !== "compare") {
         if (el.closest(".stage-col.dim")) return;
@@ -686,6 +706,7 @@
       }
     });
     const vis = [...blocks].filter((el) => {
+      if (getComputedStyle(el).visibility === "hidden") return false;
       const r = el.getBoundingClientRect();
       return r.width > 2 && r.height > 2 && rectsOverlap(r, safe);
     });
