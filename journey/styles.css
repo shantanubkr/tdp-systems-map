@@ -203,7 +203,10 @@ body::after {
   opacity: 0.55;
 }
 
-.app.step-stage-focus .stage-col.dim,
+.app.step-stage-focus .stage-col.dim {
+  opacity: 0.62;
+}
+
 .app.step-stage-focus .stage-col.col-clipped {
   visibility: hidden;
   opacity: 0;
@@ -470,13 +473,29 @@ body::after {
 }
 
 .app.step-stage-focus .intervention-stack {
-  padding: 8px 11px 9px;
-  max-width: 200px;
+  padding: 9px 12px 10px;
+  max-width: 320px;
+  min-width: 268px;
+  box-sizing: border-box;
+}
+
+.app.step-stage-focus .intervention-stack .callout-short {
+  display: none;
+}
+
+.app.step-stage-focus .intervention-stack .callout-detail {
+  display: block;
 }
 
 .app.step-stage-focus .intervention-stack .callout-label {
   display: block;
-  line-height: 1.25;
+  line-height: 1.28;
+  white-space: nowrap;
+}
+
+.app.step-stage-focus .intervention-callout:not(.intervention-stack) {
+  max-width: 300px;
+  white-space: nowrap;
 }
 
 .app.step-stage-focus #fr-layer .fr-seg {
