@@ -9,62 +9,126 @@ const base =
 const build = process.argv[3] || "";
 const baseUrl = base.endsWith("/") ? base : `${base}/`;
 
-function intersects(a, b) {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
+const MIN_LABEL_SCREEN_PX = 12;
+const MIN_CALLOUT_NUM_GAP_PX = 10;
 
 async function auditPage(page) {
-  return page.evaluate(() => {
-    const issues = [];
-    const sel = ".stage-name, .intervention-callout";
-    const els = [...document.querySelectorAll(sel)].filter((el) => {
-      const cs = getComputedStyle(el);
-      if (cs.visibility === "hidden" || cs.display === "none") return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 2 && r.height > 2;
-    });
-    for (const el of els) {
-      const cs = getComputedStyle(el);
-      if (cs.textOverflow === "ellipsis") {
-        issues.push(`ellipsis:${el.className}:${(el.textContent || "").slice(0, 32)}`);
-      }
-      if (el.scrollWidth > el.clientWidth + 1) {
-        issues.push(
-          `overflow:${el.className}:${el.scrollWidth}>${el.clientWidth}:${(el.textContent || "").slice(0, 40)}`
-        );
-      }
-      if (el.classList.contains("stage-name")) {
-        const t = (el.textContent || "").trim();
-        if (/\.\.\.|…/.test(t)) issues.push(`name-ellipsis:${t.slice(0, 60)}`);
-      }
-    }
-    const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-        const ra = a.r;
-        const rb = b.r;
-        if (
-          ra.left < rb.right &&
-          ra.right > rb.left &&
-          ra.top < rb.bottom &&
-          ra.bottom > rb.top
-        ) {
+  return page.evaluate(
+    ({ minLabelPx, minGapPx }) => {
+      const issues = [];
+      const vp = document.querySelector(".viewport")?.getBoundingClientRect();
+      if (!vp) issues.push("no-viewport");
+
+      const isVisible = (el) => {
+        const cs = getComputedStyle(el);
+        if (cs.visibility === "hidden" || cs.display === "none") return false;
+        if (el.classList.contains("edge-cut-hidden") || el.classList.contains("callout-hidden")) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 2 && r.height > 2;
+      };
+
+      const worldEl = document.getElementById("world");
+      const worldScale = (() => {
+        if (!worldEl) return 1;
+        const t = getComputedStyle(worldEl).transform;
+        if (!t || t === "none") return 1;
+        const m = new DOMMatrix(t);
+        return Math.hypot(m.a, m.b) || 1;
+      })();
+      const screenFont = (el) => {
+        const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+        return fs * worldScale;
+      };
+
+      const labelSels = ".stage-name, .intervention-callout, .stage-num";
+      const els = [...document.querySelectorAll(labelSels)].filter(isVisible);
+      for (const el of els) {
+        const sf = screenFont(el);
+        if (sf + 0.5 < minLabelPx) {
           issues.push(
-            `overlap:${a.el.className} x ${b.el.className}`
+            `font-small:${el.className}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 36)}`
           );
         }
+        const cs = getComputedStyle(el);
+        if (cs.textOverflow === "ellipsis") {
+          issues.push(`ellipsis:${el.className}:${(el.textContent || "").slice(0, 32)}`);
+        }
+        if (el.scrollWidth > el.clientWidth + 1) {
+          issues.push(
+            `overflow:${el.className}:${el.scrollWidth}>${el.clientWidth}:${(el.textContent || "").slice(0, 40)}`
+          );
+        }
+        if (el.classList.contains("stage-name")) {
+          const t = (el.textContent || "").trim();
+          if (/\.\.\.|…/.test(t)) issues.push(`name-ellipsis:${t.slice(0, 60)}`);
+        }
       }
-    }
-    const focus = document.querySelector(".stage-current .stage-name");
-    return {
-      issues,
-      focusText: focus?.textContent?.trim() || null,
-      focusEllipsis: focus?.textContent?.includes("…") || focus?.textContent?.includes("..."),
-    };
-  });
+
+      if (vp) {
+        const fade = 72;
+        const safeL = vp.left + fade + 6;
+        const safeR = vp.right - fade - 6;
+        for (const el of document.querySelectorAll(labelSels)) {
+          if (!isVisible(el)) continue;
+          const r = el.getBoundingClientRect();
+          const partial = r.left < safeL - 0.5 || r.right > safeR + 0.5;
+          if (partial) {
+            issues.push(
+              `edge-partial:${el.className}:${(el.textContent || "").slice(0, 24)}`
+            );
+          }
+        }
+      }
+
+      const callouts = [...document.querySelectorAll(".intervention-callout")].filter(isVisible);
+      for (const co of callouts) {
+        const col = co.closest(".stage-col");
+        const num = col?.querySelector(".stage-num");
+        if (!num || !isVisible(num)) continue;
+        const cr = co.getBoundingClientRect();
+        const nr = num.getBoundingClientRect();
+        const gap = nr.top - cr.bottom;
+        if (gap + 0.5 < minGapPx) {
+          issues.push(`callout-num-gap:${gap.toFixed(1)}px:${(co.textContent || "").slice(0, 24)}`);
+        }
+        if (
+          cr.left < nr.right &&
+          cr.right > nr.left &&
+          cr.top < nr.bottom &&
+          cr.bottom > nr.top
+        ) {
+          issues.push(`callout-num-overlap:${(co.textContent || "").slice(0, 24)}`);
+        }
+      }
+
+      const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          const ra = a.r;
+          const rb = b.r;
+          if (
+            ra.left < rb.right &&
+            ra.right > rb.left &&
+            ra.top < rb.bottom &&
+            ra.bottom > rb.top
+          ) {
+            issues.push(`overlap:${a.el.className} x ${b.el.className}`);
+          }
+        }
+      }
+
+      const focus = document.querySelector(".stage-current .stage-name");
+      return {
+        issues,
+        focusText: focus?.textContent?.trim() || null,
+        focusEllipsis: focus?.textContent?.includes("…") || focus?.textContent?.includes("..."),
+      };
+    },
+    { minLabelPx: MIN_LABEL_SCREEN_PX, minGapPx: MIN_CALLOUT_NUM_GAP_PX }
+  );
 }
 
 async function main() {

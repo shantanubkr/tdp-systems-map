@@ -437,22 +437,11 @@ body::after {
   font-size: 26px;
 }
 
-.app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout {
-  font-size: 22px;
-}
-
-.app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-callout {
-  font-size: 20px;
-  opacity: 0.9;
-}
-
 .app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-stack {
-  font-size: 17px;
   line-height: 1.22;
 }
 
-.app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout.intervention-stack {
-  font-size: 20px;
+.app.step-stage-focus .stage-col:not(.col-clipped) .intervention-callout.intervention-stack {
   line-height: 1.2;
 }
 
@@ -491,9 +480,6 @@ body::after {
   font-size: 12px;
 }
 
-.app.step-stage-focus .intervention-callout {
-  font-size: 16px;
-}
 
 .app.step-stage-focus .intervention-stack {
   box-sizing: border-box;
@@ -1022,15 +1008,23 @@ body::after {
   box-shadow: 0 0 0 4px var(--cream);
 }
 
-.app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-callout {
+.app.step-stage-focus .stage-col:not(.col-clipped) .intervention-callout {
   background: var(--cream);
   border: 2px solid var(--ink);
   box-shadow: var(--shadow);
+  opacity: 1;
   z-index: 22;
 }
 
-.app.step-stage-focus .stage-col:not(.dim) .intervention-callout {
+.app.step-stage-focus .stage-col.stage-current:not(.col-clipped) .intervention-callout {
   z-index: 24;
+}
+
+.stage-num.edge-cut-hidden,
+.stage-name.edge-cut-hidden,
+.intervention-callout.edge-cut-hidden {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .app.step-stage-focus .intervention-callout {

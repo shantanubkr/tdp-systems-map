@@ -63,7 +63,11 @@
   const CALLOUT_STACK_H = 112;
   const CALLOUT_SINGLE_H = 42;
   const CALLOUT_ZONE_H = CALLOUT_STACK_H;
-  const GAP_CALLOUT_NUM = 10;
+  const GAP_CALLOUT_NUM_SCREEN_PX = 10;
+  const GAP_CALLOUT_NUM_LAYOUT_WORLD = 18;
+  const CALLOUT_FOCUS_SCREEN_PX = 14;
+  const CALLOUT_NEIGH_SCREEN_PX = 12;
+  const STRIP_LABEL_MIN_SCREEN_PX = 12;
   const GAP_NUM_NAME = 6;
   const GAP_NAME_ICONS = 10;
   const GAP_OVERVIEW_NUM_NAME = 30;
@@ -105,7 +109,7 @@
     }
     const nameTop = iconsTop - GAP_NAME_ICONS - TITLE_SLOT_H;
     const numTop = nameTop - GAP_NUM_NAME - STAGE_NUM_H;
-    const calloutZoneTop = numTop - GAP_CALLOUT_NUM - CALLOUT_ZONE_H;
+    const calloutZoneTop = numTop - GAP_CALLOUT_NUM_LAYOUT_WORLD - CALLOUT_ZONE_H;
     return {
       mode,
       iconsTop,
@@ -115,7 +119,7 @@
       iconsBottom,
       spineUpperStop: calloutZoneTop - 6,
       spineLowerStart: iconsBottom + 6,
-      gapAboveNum: GAP_CALLOUT_NUM,
+      gapAboveNum: GAP_CALLOUT_NUM_LAYOUT_WORLD,
       titleSlotH: TITLE_SLOT_H,
     };
   }
@@ -160,7 +164,14 @@
     }
   if (stripModeForStep(step) === "stage") syncStageNameAndIconBaseline(step, strip);
   syncInterventionLeaders(strip);
-  syncCalloutBoxSize();
+  if (app.classList.contains("step-stage-focus")) {
+    syncCalloutScreenTypography();
+    syncCalloutBoxSize();
+    enforceCalloutNumGap();
+    syncEdgeClipLabels();
+  } else {
+    syncCalloutBoxSize();
+  }
 }
 
   function measureNameBlockHeight(nameEl, maxWorldW, maxLines) {
@@ -221,7 +232,10 @@
       if (callout) {
         const inv = interventionForStage(+col.dataset.stage);
         const ch = inv ? calloutHeight(inv, col.classList.contains("callout-neighbour-short")) : 0;
-        if (inv) callout.style.top = `${numTop - GAP_CALLOUT_NUM - ch}px`;
+        if (inv) {
+          const gapW = GAP_CALLOUT_NUM_SCREEN_PX / k;
+          callout.style.top = `${numTop - gapW - ch}px`;
+        }
       }
       const icons = col.querySelector(".stage-icons");
       if (icons) icons.style.top = `${iconsTop}px`;
@@ -415,9 +429,94 @@
     });
   }
 
+  function screenToWorldPx(screenPx, k) {
+    return screenPx / Math.max(0.08, k);
+  }
+
+  function syncCalloutScreenTypography() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = Math.max(0.08, camera.getState().k);
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      co.classList.remove("callout-focus", "callout-neighbour");
+    });
+    world.querySelectorAll(".intervention-callout:not(.callout-hidden)").forEach((co) => {
+      const col = co.closest(".stage-col");
+      if (!col || col.classList.contains("col-clipped")) return;
+      const focus = col.classList.contains("stage-current");
+      const screenPx = focus ? CALLOUT_FOCUS_SCREEN_PX : CALLOUT_NEIGH_SCREEN_PX;
+      co.style.fontSize = `${screenToWorldPx(screenPx, k)}px`;
+      co.classList.toggle("callout-focus", focus);
+      co.classList.toggle("callout-neighbour", !focus);
+    });
+  }
+
+  function syncStripLabelMinScreen() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = Math.max(0.08, camera.getState().k);
+    const minW = screenToWorldPx(STRIP_LABEL_MIN_SCREEN_PX, k);
+    world.querySelectorAll(".stage-col:not(.col-clipped) .stage-name").forEach((el) => {
+      if (el.classList.contains("edge-cut-hidden")) return;
+      const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) el.style.fontSize = `${minW}px`;
+    });
+    world.querySelectorAll(".stage-col:not(.col-clipped) .stage-num").forEach((el) => {
+      if (el.classList.contains("edge-cut-hidden")) return;
+      const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) el.style.fontSize = `${minW}px`;
+    });
+    world.querySelectorAll(".intervention-callout:not(.callout-hidden):not(.edge-cut-hidden)").forEach((el) => {
+      const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) {
+        el.style.fontSize = `${minW}px`;
+      }
+    });
+  }
+
+  function enforceCalloutNumGap() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = Math.max(0.08, camera.getState().k);
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      const callout = col.querySelector(".intervention-callout:not(.callout-hidden)");
+      const num = col.querySelector(".stage-num");
+      if (!callout || !num || num.classList.contains("edge-cut-hidden")) return;
+      const cr = callout.getBoundingClientRect();
+      const nr = num.getBoundingClientRect();
+      if (cr.height < 2 || nr.height < 2) return;
+      const deficit = GAP_CALLOUT_NUM_SCREEN_PX - (nr.top - cr.bottom);
+      if (deficit > 0.5) {
+        const top = parseFloat(callout.style.top) || 0;
+        callout.style.top = `${top - deficit / k}px`;
+      }
+    });
+  }
+
+  function syncEdgeClipLabels() {
+    if (!app.classList.contains("step-stage-focus")) {
+      world.querySelectorAll(".edge-cut-hidden").forEach((el) => el.classList.remove("edge-cut-hidden"));
+      return;
+    }
+    const vp = viewport.getBoundingClientRect();
+    const safeL = vp.left + MAP_EDGE_FADE_PX + 6;
+    const safeR = vp.right - MAP_EDGE_FADE_PX - 6;
+    world.querySelectorAll(".stage-num, .stage-name, .intervention-callout").forEach((el) => {
+      if (el.classList.contains("callout-hidden")) {
+        el.classList.add("edge-cut-hidden");
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 1.5 || r.height < 1.5) {
+        el.classList.add("edge-cut-hidden");
+        return;
+      }
+      const inside = r.left >= safeL - 0.5 && r.right <= safeR + 0.5;
+      el.classList.toggle("edge-cut-hidden", !inside);
+    });
+  }
+
   function syncStageColumnsInView() {
     if (!app.classList.contains("step-stage-focus")) {
       world.querySelectorAll(".stage-col.col-clipped").forEach((c) => c.classList.remove("col-clipped"));
+      world.querySelectorAll(".edge-cut-hidden").forEach((el) => el.classList.remove("edge-cut-hidden"));
       return;
     }
     const vp = viewport.getBoundingClientRect();
@@ -504,21 +603,13 @@
     const minL = vp.left + margin;
     const maxR = vp.right - margin;
     const k = Math.max(0.08, camera.getState().k);
-    const minCalloutScreenPx = 12;
     world.querySelectorAll(".intervention-callout").forEach((callout) => {
       const col = callout.closest(".stage-col");
       callout.classList.remove("callout-hidden", "callout-nudge-left", "callout-nudge-right");
       callout.style.removeProperty("--callout-nudge");
-      callout.style.removeProperty("font-size");
       if (!col || col.classList.contains("col-clipped")) {
         callout.classList.add("callout-hidden");
         return;
-      }
-      if (col.classList.contains("dim")) {
-        const baseFs = parseFloat(getComputedStyle(callout).fontSize) || 16;
-        if (baseFs * k < minCalloutScreenPx) {
-          callout.style.fontSize = `${minCalloutScreenPx / k}px`;
-        }
       }
       let r = callout.getBoundingClientRect();
       if (r.width < 4) return;
@@ -535,17 +626,23 @@
       }
       if (r.right > maxR || r.left < minL) callout.classList.add("callout-hidden");
     });
-    resolveCalloutCollisions();
+    syncCalloutScreenTypography();
+    syncCalloutBoxSize();
     if (app.classList.contains("step-stage-focus")) {
       syncStageNameAndIconBaseline(
         D.presentation[stepIndex],
         columnStripForMode("stage")
       );
       syncInterventionLeaders(columnStripForMode("stage"));
+      syncCalloutScreenTypography();
       syncCalloutBoxSize();
+      enforceCalloutNumGap();
       resolveCalloutCollisions();
+      syncCalloutBoxSize();
+      enforceCalloutNumGap();
     }
-    syncCalloutBoxSize();
+    syncStripLabelMinScreen();
+    syncEdgeClipLabels();
   }
 
   function syncPersonaPinboard(step) {
