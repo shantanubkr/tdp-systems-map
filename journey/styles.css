@@ -245,6 +245,26 @@ body::after {
   font-size: 30px;
 }
 
+.app.step-overview .persona-sketch,
+.app.step-compare .persona-sketch {
+  height: 132px;
+  max-width: 76px;
+}
+
+.app.step-personas .lane-persona {
+  left: 120px;
+  max-width: 220px;
+}
+
+.app.step-personas .persona-sketch {
+  height: 140px;
+  max-width: 80px;
+}
+
+.app.step-personas .lane-name {
+  font-size: 26px;
+}
+
 .app.step-overview .fr-scale,
 .app.step-compare .fr-scale {
   font-size: 30px;
@@ -412,8 +432,8 @@ body::after {
 
 .fr-scale {
   position: absolute;
-  left: 52px;
-  width: 72px;
+  left: 14px;
+  width: 68px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -434,20 +454,28 @@ body::after {
 
 .lane-persona {
   position: absolute;
-  left: 44px;
+  left: 104px;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  z-index: 4;
-  max-width: 236px;
+  gap: 8px;
+  z-index: 6;
+  max-width: 158px;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.lane-persona img {
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--cream);
+.persona-sketch {
+  display: block;
+  height: 124px;
+  width: auto;
+  max-width: 68px;
+  object-fit: contain;
+  object-position: center bottom;
   flex-shrink: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .lane-meta {

@@ -244,8 +244,8 @@
       const allies = `<div class="persona-allies">${p.allies
         .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
         .join("")}</div>`;
-      return `<div class="lane-persona" data-which="${which}" style="top:${cy - 40}px">
-        <img src="./${p.image}" alt="" width="80" height="80" />
+      return `<div class="lane-persona" data-which="${which}" style="top:${cy}px">
+        <img class="persona-sketch" src="./${p.image}" alt="" />
         <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span>${allies}</div>
       </div>`;
     }
