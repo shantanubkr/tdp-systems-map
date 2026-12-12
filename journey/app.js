@@ -33,19 +33,83 @@
     return BUILD ? `${path}?v=${BUILD}` : path;
   }
 
+  const STAGE_VIEW_NEIGHBORS = 3;
   const INTERVENTIONS = [
-    { stage: 1, label: "First Step pack", col: 0 },
-    { stage: 2, label: "Settlement Companion", col: -1 },
-    { stage: 2, label: "QR response", col: 0 },
-    { stage: 2, label: "Cost of delay sheet", col: 1 },
-    { stage: 3, label: "Mediator or Lok Adalat", col: 0 },
-    { stage: 4, label: "Early settlement", col: 0 },
+    { stage: 1, lines: ["First Step pack"] },
+    {
+      stage: 2,
+      lines: ["Settlement Companion", "QR response", "Cost of delay sheet"],
+      stack: true,
+    },
+    { stage: 3, lines: ["Mediator or Lok Adalat"] },
+    { stage: 4, lines: ["Early settlement"] },
   ];
   const cBand = { top: bodyTop, bottom: pathTop - gap };
   const aBand = { top: pathBottom + gap, bottom: pathBottom + gap + frLane };
   const MAP_H = aBand.bottom + PANEL_INSET + 6;
 
   const overviewMapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
+
+  const PERSONA_PINBOARD_W = 268;
+
+  function stageViewBox(focus) {
+    const mapW = 780;
+    const mapH = 760;
+    const pad = 10;
+    const targetK = 0.76;
+    let r = STAGE_VIEW_NEIGHBORS;
+    let i0 = 0;
+    let i1 = STAGE_N - 1;
+    let x = 0;
+    let w = MAP_W;
+    const y = Math.max(MAP_TOP, pathTop - 32);
+    const h = aBand.bottom - y + 40;
+    for (; r >= 1; r--) {
+      i0 = Math.max(0, focus - r);
+      i1 = Math.min(STAGE_N - 1, focus + r);
+      x = Math.max(0, STAGE_X[i0] - COL_W / 2 - 12);
+      w = STAGE_X[i1] + COL_W / 2 + 36 - x;
+      const kEst = Math.min((mapW - pad * 2) / w, (mapH - pad * 2) / h);
+      if (kEst >= targetK) break;
+    }
+    if (r < 1) {
+      r = 1;
+      i0 = Math.max(0, focus - r);
+      i1 = Math.min(STAGE_N - 1, focus + r);
+      x = Math.max(0, STAGE_X[i0] - COL_W / 2 - 12);
+      w = STAGE_X[i1] + COL_W / 2 + 36 - x;
+    }
+    return { x, y, w, h, i0, i1 };
+  }
+
+  function syncPersonaPinboard(step) {
+    const board = document.getElementById("persona-pinboard");
+    if (!board) return;
+    const on = step.stage != null;
+    board.classList.toggle("is-hidden", !on);
+    board.setAttribute("aria-hidden", on ? "false" : "true");
+    if (!on) return;
+    const si = frustrationStageForStep(step);
+    function card(which) {
+      const p = personaRecord(which);
+      const v = frustrationVals(which, viewMode)[si];
+      return `<div class="pin-persona" data-which="${which}">
+        <div class="fr-gauge" aria-hidden="true">
+          <span class="fg-label fg-top">High</span>
+          <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${frColor(v)}"></span></div>
+          <span class="fg-label fg-bottom">Low</span>
+        </div>
+        <button type="button" class="persona-hit pin-hit" data-which="${which}" aria-label="${esc(p.title)}">
+          <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
+          <span class="lane-name">${esc(p.title)}</span>
+        </button>
+      </div>`;
+    }
+    board.innerHTML = card("c") + card("a");
+    board.querySelectorAll(".pin-hit").forEach((btn) => {
+      btn.addEventListener("click", () => openPersonaModal(btn.dataset.which, step));
+    });
+  }
 
   function mulberry32(a) {
     return function () {
@@ -284,12 +348,6 @@
     }
     s += `</g><g id="spine-layer"></g><g id="fr-layer"></g></svg>`;
 
-    s += `<div class="fr-color-key" aria-hidden="true">
-      <span class="fck-top">High</span>
-      <div class="fck-bar"><span class="fck-mid">Middle</span></div>
-      <span class="fck-bottom">Low</span>
-    </div>`;
-
     s += `<div id="compare-legend" class="compare-legend is-hidden">
       <span class="lg-before">Before, solid line</span>
       <span class="lg-after">After, dashed line</span>
@@ -315,24 +373,30 @@
     }
     s += personaRail("c") + personaRail("a");
 
+    function interventionGeom(inv) {
+      const sx = STAGE_X[inv.stage];
+      const anchorY = iconsSlotTop + ICON_SLOT_H / 2;
+      if (inv.stack) {
+        const top = iconsSlotTop - 112;
+        const left = sx - 98;
+        const h = 96;
+        return { sx, anchorY, left, top, anchorX: left + 84, anchorY2: top + h * 0.55 };
+      }
+      const top = iconsSlotTop - 56;
+      const left = sx - 84;
+      return { sx, anchorY, left, top, anchorX: left + 72, anchorY2: top + 18 };
+    }
     s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true">`;
     INTERVENTIONS.forEach((inv) => {
-      const sx = STAGE_X[inv.stage];
-      const col = inv.col || 0;
-      const cardLeft = sx + col * 54 - 78;
-      const cardTop = iconsSlotTop - 48 - (inv.stage === 2 ? Math.abs(col) * 8 : 0);
-      const anchorY = iconsSlotTop + ICON_SLOT_H / 2;
-      s += `<line class="inv-leader-line" x1="${sx}" y1="${anchorY}" x2="${cardLeft + 52}" y2="${cardTop + 26}" stroke="${INK}" stroke-width="1.2"/>`;
+      const g = interventionGeom(inv);
+      s += `<line class="inv-leader-line" x1="${g.sx}" y1="${g.anchorY}" x2="${g.anchorX}" y2="${g.anchorY2}" stroke="${INK}" stroke-width="1.2"/>`;
     });
     s += `</svg>`;
     INTERVENTIONS.forEach((inv) => {
-      const sx = STAGE_X[inv.stage];
-      const col = inv.col || 0;
-      const left = sx + col * 54 - 78;
-      const top = iconsSlotTop - 48 - (inv.stage === 2 ? Math.abs(col) * 8 : 0);
-      s += `<button type="button" class="intervention-callout" data-stage="${inv.stage}" style="left:${left}px;top:${top}px" aria-label="${esc(inv.label)}">
-        <span class="callout-label">${esc(inv.label)}</span>
-      </button>`;
+      const g = interventionGeom(inv);
+      const labels = inv.lines.map((ln) => `<span class="callout-label">${esc(ln)}</span>`).join("");
+      const aria = inv.lines.join(", ");
+      s += `<button type="button" class="intervention-callout${inv.stack ? " intervention-stack" : ""}" data-stage="${inv.stage}" style="left:${g.left}px;top:${g.top}px" aria-label="${esc(aria)}">${labels}</button>`;
     });
     s += `<div id="stage-highlight" class="stage-highlight is-hidden"></div>`;
     s += `<div id="quote-pin-layer" class="quote-pin-layer"></div>`;
@@ -506,13 +570,13 @@
         return { box: overviewMapBox, pad: 40, ms: 780, solo: false, maxK: 1.06 };
       default:
         if (step.stage != null) {
+          const box = stageViewBox(step.stage);
           return {
-            box: overviewMapBox,
-            pad: 32,
+            box,
+            pad: 10,
             ms: 700,
             solo: false,
-            maxK: 1.22,
-            focusX: STAGE_X[step.stage],
+            maxK: 1.45,
           };
         }
         return { box: overviewMapBox, pad: 36, ms: 800, solo: false };
@@ -573,8 +637,15 @@
       <section>
         <h3>${viewMode === "after" ? "After" : "Before"}</h3>
         <p class="narrative-line">${esc(line)}</p>
-      </section>`;
-    document.getElementById("stage-panel-changed").dataset.stage = String(step.stage);
+      </section>
+      <div class="stage-panel-actions">
+        <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
+      </div>`;
+    const changedBtn = document.getElementById("stage-panel-changed");
+    if (changedBtn) {
+      changedBtn.dataset.stage = String(step.stage);
+      changedBtn.onclick = () => openStageChangedOverlay(step.stage);
+    }
     requestAnimationFrame(() => camera.resize());
   }
 
@@ -621,12 +692,15 @@
       const side = which === "c" || which === "complainant" ? -1 : 1;
       const pinCls =
         which === "c" || which === "complainant" ? "complainant" : which === "a" || which === "accused" ? "accused" : "other";
-      const cardLeft = sx + side * (COL_W * 0.42);
-      const cardTop = dotY - 28;
+      const cardW = 200;
+      const cardLeft = side < 0 ? sx - COL_W * 0.48 : sx + 22;
+      const cardTop = side < 0 ? dotY - 72 : dotY + 10;
+      const lineEndX = cardLeft + (side < 0 ? cardW - 8 : 8);
+      const lineEndY = cardTop + 20;
       layer.insertAdjacentHTML(
         "beforeend",
-        `<svg class="quote-leader" aria-hidden="true"><line x1="${sx}" y1="${dotY}" x2="${cardLeft + (side < 0 ? 120 : 0)}" y2="${cardTop + 22}" stroke="${INK}" stroke-width="1"/></svg>
-        <div class="quote-pin ${pinCls}" style="left:${cardLeft}px;top:${cardTop}px">
+        `<svg class="quote-leader" aria-hidden="true"><line x1="${sx}" y1="${dotY}" x2="${lineEndX}" y2="${lineEndY}" stroke="${INK}" stroke-width="1.2"/></svg>
+        <div class="quote-pin ${pinCls}" style="left:${cardLeft}px;top:${cardTop}px;max-width:${cardW}px">
           <span class="quote-who">${esc(quoteLabel(quote))}</span>
           <p>${esc(quote.text)}</p>
         </div>`
@@ -734,9 +808,7 @@
     right: 16,
     bottom: 58,
   });
-  camera.setInsetGetter(() => {
-    return { left: 16, top: 72, right: 16, bottom: 58 };
-  });
+  camera.setInsetGetter(() => ({ left: 16, top: 72, right: 16, bottom: 58 }));
 
   let stepIndex = 0;
   let viewMode = parseViewFromUrl();
@@ -759,6 +831,7 @@
     syncStagePanel(step);
     syncQuotePins(step.stage != null ? step.stage : -1);
     syncPersonaGauges(step);
+    syncPersonaPinboard(step);
   }
 
   function applyContent() {
@@ -790,10 +863,19 @@
     app.classList.toggle("step-personas", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
 
+    const colorKey = document.getElementById("fr-color-key");
+    if (colorKey) {
+      const showKey = step.id === "overview" || step.id === "compare";
+      colorKey.classList.toggle("is-hidden", !showKey);
+      colorKey.setAttribute("aria-hidden", showKey ? "false" : "true");
+    }
+
+    const viewWin = detailOn ? stageViewBox(focus) : null;
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
-      const neighbor = focus >= 0 && (stageIdx === focus || Math.abs(stageIdx - focus) === 1);
-      col.classList.toggle("dim", detailOn && !neighbor && !wide);
+      const inWindow =
+        !detailOn || (viewWin && stageIdx >= viewWin.i0 && stageIdx <= viewWin.i1);
+      col.classList.toggle("dim", detailOn && !inWindow);
       col.classList.toggle("stage-current", stageIdx === focus);
     });
 
@@ -817,6 +899,10 @@
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
     else renderMapGraphics(viewMode, false, focusStage);
     syncPersonaGauges(step);
+    syncPersonaPinboard(step);
+    world.querySelectorAll(".persona-rail").forEach((rail) => {
+      rail.style.visibility = detailOn ? "hidden" : "visible";
+    });
     syncStagePanel(step);
     syncStageHighlight(focus);
     syncQuotePins(detailOn ? focus : -1);
@@ -930,9 +1016,11 @@
         return;
       }
     });
-    document.getElementById("stage-panel-changed").addEventListener("click", () => {
-      const step = D.presentation[stepIndex];
-      if (step.stage != null) openStageChangedOverlay(step.stage);
+    document.getElementById("stage-panel").addEventListener("click", (e) => {
+      if (e.target.id === "stage-panel-changed") {
+        const step = D.presentation[stepIndex];
+        if (step.stage != null) openStageChangedOverlay(step.stage);
+      }
     });
     document.getElementById("stage-panel-overlay-close").addEventListener("click", closeStagePanelOverlay);
     document.getElementById("persona-modal-backdrop").addEventListener("click", closePersonaModal);
