@@ -409,6 +409,20 @@
       contentL = leftmostMapGraphicScreenLeft();
       guard += 1;
     }
+    if (guard > 0) scheduleStageLabelLayout();
+  }
+
+  let stageLabelLayoutToken = 0;
+  function scheduleStageLabelLayout() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const token = ++stageLabelLayoutToken;
+    const run = () => {
+      if (token !== stageLabelLayoutToken) return;
+      syncCalloutFit();
+    };
+    run();
+    requestAnimationFrame(run);
+    requestAnimationFrame(() => requestAnimationFrame(run));
   }
 
   function syncOverviewPersonaScale() {
@@ -464,10 +478,34 @@
       const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
       if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) el.style.fontSize = `${minW}px`;
     });
+    world.querySelectorAll(".stage-col.dim:not(.col-clipped) .stage-name, .stage-col.dim:not(.col-clipped) .stage-num").forEach((el) => {
+      if (el.classList.contains("edge-cut-hidden")) return;
+      const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) el.style.fontSize = `${minW}px`;
+    });
     world.querySelectorAll(".intervention-callout:not(.callout-hidden):not(.edge-cut-hidden)").forEach((el) => {
       const fs = parseFloat(getComputedStyle(el).fontSize) || 0;
       if (fs * k < STRIP_LABEL_MIN_SCREEN_PX - 0.5) {
         el.style.fontSize = `${minW}px`;
+      }
+    });
+  }
+
+  function enforceCalloutNameGap() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = Math.max(0.08, camera.getState().k);
+    const pad = 4;
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      const callout = col.querySelector(".intervention-callout:not(.callout-hidden)");
+      const name = col.querySelector(".stage-name");
+      if (!callout || !name || name.classList.contains("edge-cut-hidden")) return;
+      const cr = callout.getBoundingClientRect();
+      const nr = name.getBoundingClientRect();
+      if (cr.height < 2 || nr.height < 2) return;
+      const overlap = cr.bottom - (nr.top - pad);
+      if (overlap > 0.5) {
+        const top = parseFloat(callout.style.top) || 0;
+        callout.style.top = `${top - overlap / k}px`;
       }
     });
   }
@@ -637,9 +675,11 @@
       syncCalloutScreenTypography();
       syncCalloutBoxSize();
       enforceCalloutNumGap();
+      enforceCalloutNameGap();
       resolveCalloutCollisions();
       syncCalloutBoxSize();
       enforceCalloutNumGap();
+      enforceCalloutNameGap();
     }
     syncStripLabelMinScreen();
     syncEdgeClipLabels();
@@ -2066,11 +2106,12 @@
         syncInterventionLeaders();
         if (step.stage != null) {
           syncStageColumnsInView();
-          syncCalloutFit();
+          scheduleStageLabelLayout();
         } else {
           syncOverviewPersonaScale();
         }
         alignPersonaPinboard(step);
+        enforcePersonaContentGap();
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
       }
