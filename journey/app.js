@@ -1376,7 +1376,12 @@
       el.style.visibility = show ? "visible" : "hidden";
     });
 
-    document.getElementById("compare-legend").classList.toggle("is-hidden", step.id !== "compare");
+    const compareLeg = document.getElementById("compare-legend");
+    if (compareLeg) {
+      const showLeg = step.id === "compare";
+      compareLeg.classList.toggle("is-hidden", !showLeg);
+      compareLeg.setAttribute("aria-hidden", showLeg ? "false" : "true");
+    }
 
     const focusStage = step.stage != null ? step.stage : -1;
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
