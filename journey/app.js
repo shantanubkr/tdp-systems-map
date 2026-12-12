@@ -98,15 +98,46 @@
       }
     }
     let pick = null;
-    for (let r = 0; r <= 2; r++) {
+    const maxR = vw < 700 ? 0 : 1;
+    for (let r = 0; r <= maxR; r++) {
       const i0 = Math.max(0, focus - r);
       const i1 = Math.min(STAGE_N - 1, focus + r);
       const col = stageColumnBox(i0, i1);
       const kEst = Math.min((vw - pad * 2) / col.w, (vh - pad * 2) / h);
       pick = { x: col.x, y, w: col.w, h, i0, i1, kEst };
-      if (kEst >= 0.48) break;
     }
     return pick || { x: 0, y, w: MAP_W, h, i0: 0, i1: STAGE_N - 1, kEst: 0.1 };
+  }
+
+  function refineStageCameraVert(focus) {
+    const st = camera.getState();
+    const v = camera.view();
+    const cy = valueToY(cBand, frustrationVals("c", viewMode)[focus]);
+    const ay = valueToY(aBand, frustrationVals("a", viewMode)[focus]);
+    const targetCy = v.T + v.vh * 0.26;
+    const targetAy = v.T + v.vh * 0.72;
+    const yForC = targetCy - cy * st.k;
+    const yForA = targetAy - ay * st.k;
+    const y = yForC * 0.55 + yForA * 0.45;
+    camera.setState({ k: st.k, x: st.x, y });
+  }
+
+  function syncStageColumnsInView() {
+    if (!app.classList.contains("step-stage-focus")) {
+      world.querySelectorAll(".stage-col.col-clipped").forEach((c) => c.classList.remove("col-clipped"));
+      return;
+    }
+    const vp = viewport.getBoundingClientRect();
+    const margin = MAP_EDGE_FADE_PX + 8;
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      const r = col.getBoundingClientRect();
+      const full =
+        r.width > 12 &&
+        r.left >= vp.left + margin &&
+        r.right <= vp.right - margin;
+      const current = col.classList.contains("stage-current");
+      col.classList.toggle("col-clipped", !full && !current);
+    });
   }
 
   function syncPersonaPinboard(step) {
@@ -342,6 +373,36 @@
     const beforeName = st.name;
     const showBefore = view === "after" && primary !== beforeName;
     return { primary, beforeLine: showBefore ? `Before: ${beforeName}` : "" };
+  }
+
+  function panelStageCopy(stageIdx, view) {
+    const st = D.stages[stageIdx];
+    if (view !== "after") {
+      return {
+        whatHappens: st.whatHappens,
+        narrative: st.beforeLine,
+        narrativeLabel: "Before",
+        people: st.people,
+        timeLimit: st.timeLimit,
+      };
+    }
+    const overlay = D.stageAfterPanel && D.stageAfterPanel[stageIdx];
+    if (overlay) {
+      return {
+        whatHappens: overlay.whatHappens || st.whatHappens,
+        narrative: overlay.afterLine || st.afterLine,
+        narrativeLabel: "After",
+        people: overlay.people || st.people,
+        timeLimit: overlay.timeLimit !== undefined ? overlay.timeLimit : st.timeLimit,
+      };
+    }
+    return {
+      whatHappens: st.whatHappens,
+      narrative: st.afterLine,
+      narrativeLabel: "After",
+      people: st.people,
+      timeLimit: st.timeLimit,
+    };
   }
 
   function iconsForStage(i, view) {
@@ -653,7 +714,8 @@
     });
 
     applyContent();
-    refreshStagePanelNarrative(step, true);
+    if (stagePanelMode === "stage" && step.stage != null) syncStagePanel(step);
+    else refreshStagePanelNarrative(step, true);
 
     function stepFrame(now) {
       const u = Math.min(1, (now - t0) / dur);
@@ -679,7 +741,15 @@
         syncPersonaPinboard(step);
         alignPersonaPinboard(step);
         syncBottomBarTitle(step);
-        if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
+        if (step.stage != null && stagePanelMode === "stage") {
+          syncPanelHead(step.stage);
+          syncStagePanel(step);
+        }
+        if (step.stage != null) {
+          refineStageCameraVert(step.stage);
+          syncStageColumnsInView();
+          alignPersonaPinboard(step);
+        }
         updatePanelScrollFade();
       }
     }
@@ -748,7 +818,7 @@
             pad: 16,
             ms: 700,
             solo: false,
-            maxK: 1.85,
+            maxK: 2.05,
             focusX: STAGE_X[step.stage],
           };
         }
@@ -845,9 +915,9 @@
 
   function refreshStagePanelNarrative(step, animate) {
     if (!stagePanelActive(step) || stagePanelMode !== "stage") return;
-    const st = D.stages[step.stage];
-    const line = viewMode === "after" ? st.afterLine : st.beforeLine;
-    const heading = viewMode === "after" ? "After" : "Before";
+    const copy = panelStageCopy(step.stage, viewMode);
+    const line = copy.narrative;
+    const heading = copy.narrativeLabel;
     const sec = document.querySelector("#stage-panel-body .panel-narrative");
     if (!sec) return;
     const h = sec.querySelector("h3");
@@ -913,17 +983,17 @@
     stagePanelMode = "stage";
     closeStagePanelOverlay();
     const st = D.stages[step.stage];
+    const copy = panelStageCopy(step.stage, viewMode);
     syncPanelHead(step.stage);
     syncStagePanelFoot(true);
-    const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
-    const tlim = st.timeLimit
-      ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
+    const people = copy.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
+    const tlim = copy.timeLimit
+      ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(copy.timeLimit.text)}</p>`
       : "";
-    const line = viewMode === "after" ? st.afterLine : st.beforeLine;
     document.getElementById("stage-panel-body").innerHTML = `
       <section>
         <h3>What happens</h3>
-        <p>${esc(st.whatHappens)}</p>
+        <p>${esc(copy.whatHappens)}</p>
       </section>
       <section>
         <h3>People involved</h3>
@@ -932,8 +1002,8 @@
       ${tlim ? `<section>${tlim}</section>` : ""}
       ${panelQuotesHtml(st)}
       <section class="panel-narrative">
-        <h3>${viewMode === "after" ? "After" : "Before"}</h3>
-        <p class="narrative-line">${esc(line)}</p>
+        <h3>${copy.narrativeLabel}</h3>
+        <p class="narrative-line">${esc(copy.narrative)}</p>
       </section>`;
     updatePanelScrollFade();
   }
@@ -1001,7 +1071,10 @@
 
   function personaCardHtml(which, step) {
     const p = personaRecord(which);
-    const feel = personaFeelAtStage(which, step);
+    const feel =
+      step.stage != null && viewMode === "after"
+        ? panelStageCopy(step.stage, viewMode).narrative
+        : personaFeelAtStage(which, step);
     const feelBlock = feel
       ? `<section><h3>At this stage</h3><p>${esc(feel)}</p></section>`
       : "";
@@ -1122,6 +1195,10 @@
       alignPersonaPinboard(step);
       syncBottomBarTitle(step);
       if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
+      if (step.stage != null) {
+        refineStageCameraVert(step.stage);
+        syncStageColumnsInView();
+      }
       return;
     }
     animateViewChange(fromView, v, step);
@@ -1156,7 +1233,6 @@
     app.classList.toggle("step-compare", step.id === "compare");
     app.classList.toggle("step-personas", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
-    app.classList.toggle("step-stage-days", step.stage === 2);
 
     const colorKey = document.getElementById("fr-color-key");
     if (colorKey) {
@@ -1346,6 +1422,10 @@
         navLock = false;
         syncNavButtons();
         syncInterventionLeaders();
+        if (step.stage != null) {
+          refineStageCameraVert(step.stage);
+          syncStageColumnsInView();
+        }
         alignPersonaPinboard(step);
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
@@ -1358,6 +1438,11 @@
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
     });
+    if (step.stage != null && !userNav) {
+      refineStageCameraVert(step.stage);
+      syncStageColumnsInView();
+      alignPersonaPinboard(step);
+    }
   }
 
   function rectsOverlap(a, b) {
@@ -1504,6 +1589,12 @@
   viewport.addEventListener("pointercancel", endDrag);
   window.addEventListener("resize", () => {
     camera.resize();
+    const step = D.presentation[stepIndex];
+    if (step.stage != null) {
+      refineStageCameraVert(step.stage);
+      syncStageColumnsInView();
+      alignPersonaPinboard(step);
+    }
     updatePanelScrollFade();
   });
   document.getElementById("stage-panel-scroll")?.addEventListener("scroll", updatePanelScrollFade, { passive: true });
