@@ -158,6 +158,9 @@ body::after {
   gap: 6px 10px;
   justify-content: center;
   align-content: start;
+  background: var(--cream);
+  box-shadow: 0 0 0 10px var(--cream);
+  border-radius: 10px;
 }
 
 .edges-svg .path-settle-loop {
@@ -239,13 +242,13 @@ body::after {
 
 .app.step-overview .lane-name,
 .app.step-compare .lane-name {
-  font-size: 26px;
+  font-size: 30px;
 }
 
 .app.step-overview .fr-scale,
 .app.step-compare .fr-scale {
-  font-size: 26px;
-  width: 88px;
+  font-size: 30px;
+  width: 96px;
 }
 
 .app.step-stage-focus .fr-scale {
