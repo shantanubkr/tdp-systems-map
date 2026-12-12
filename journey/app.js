@@ -53,7 +53,8 @@
 
   const overviewMapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
 
-  const PERSONA_PINBOARD_W = 268;
+  const PERSONA_CONTENT_GAP_PX = 24;
+  const STAGE_FOCUS_BIAS = 0.4;
 
   function interventionForStage(i) {
     return INTERVENTIONS.find((inv) => inv.stage === i);
@@ -61,23 +62,61 @@
 
   const CALLOUT_STACK_H = 112;
   const CALLOUT_SINGLE_H = 42;
-  const STACK_LAYOUT_GAP = 30;
+  const STACK_LAYOUT_GAP = 12;
+  const CALLOUT_ZONE_H = CALLOUT_STACK_H;
 
   function calloutHeight(inv) {
     if (!inv) return 0;
     return inv.stack ? CALLOUT_STACK_H : CALLOUT_SINGLE_H;
   }
 
+  function columnStripLayout() {
+    const iconsTop = iconsSlotTop;
+    const nameTop = iconsTop - STACK_LAYOUT_GAP - TITLE_SLOT_H;
+    const numTop = nameTop - STACK_LAYOUT_GAP - STAGE_NUM_H;
+    const calloutZoneTop = numTop - STACK_LAYOUT_GAP - CALLOUT_ZONE_H;
+    const iconsBottom = iconsTop + ICON_SLOT_H;
+    const spineUpperStop = calloutZoneTop - 6;
+    const spineLowerStart = iconsBottom + 6;
+    return {
+      iconsTop,
+      nameTop,
+      numTop,
+      calloutZoneTop,
+      iconsBottom,
+      spineUpperStop,
+      spineLowerStart,
+    };
+  }
+
+  const STRIP = columnStripLayout();
+
   function stageStackLayout(i) {
     const inv = interventionForStage(i);
-    const titleTop = pathTop;
-    const numTop = titleTop - STACK_LAYOUT_GAP - STAGE_NUM_H;
     const calloutTop =
-      inv != null ? numTop - STACK_LAYOUT_GAP - calloutHeight(inv) : null;
-    const iconsTop = iconsSlotTop;
-    const iconsBottom = iconsTop + ICON_SLOT_H;
-    const stackTop = calloutTop != null ? calloutTop : numTop;
-    return { inv, titleTop, numTop, calloutTop, iconsTop, iconsBottom, stackTop };
+      inv != null ? STRIP.numTop - STACK_LAYOUT_GAP - calloutHeight(inv) : null;
+    const stackTop = calloutTop != null ? calloutTop : STRIP.calloutZoneTop;
+    return {
+      inv,
+      titleTop: STRIP.nameTop,
+      numTop: STRIP.numTop,
+      calloutTop,
+      iconsTop: STRIP.iconsTop,
+      iconsBottom: STRIP.iconsBottom,
+      stackTop,
+      spineUpperEnd: stackTop - 4,
+      spineLowerStart: STRIP.spineLowerStart,
+    };
+  }
+
+  function highlightBandRect(focus) {
+    const pad = 14;
+    return {
+      left: STAGE_X[focus] - COL_W / 2,
+      width: COL_W,
+      top: cBand.top - pad,
+      height: aBand.bottom - cBand.top + pad * 2,
+    };
   }
 
   function stageColumnBox(i0, i1) {
@@ -114,17 +153,111 @@
     return pick || { x: 0, y, w: MAP_W, h, i0: 0, i1: STAGE_N - 1, kEst: 0.1 };
   }
 
-  function refineStageCameraVert(focus) {
-    const st = camera.getState();
+  function stageCameraY(focus, view, k, x) {
     const v = camera.view();
-    const cy = valueToY(cBand, frustrationVals("c", viewMode)[focus]);
-    const ay = valueToY(aBand, frustrationVals("a", viewMode)[focus]);
+    const cy = valueToY(cBand, frustrationVals("c", view)[focus]);
+    const ay = valueToY(aBand, frustrationVals("a", view)[focus]);
     const targetCy = v.T + v.vh * 0.26;
     const targetAy = v.T + v.vh * 0.72;
-    const yForC = targetCy - cy * st.k;
-    const yForA = targetAy - ay * st.k;
-    const y = yForC * 0.55 + yForA * 0.45;
+    const yForC = targetCy - cy * k;
+    const yForA = targetAy - ay * k;
+    return yForC * 0.55 + yForA * 0.45;
+  }
+
+  function refineStageCameraVert(focus) {
+    const st = camera.getState();
+    const y = stageCameraY(focus, viewMode, st.k, st.x);
     camera.setState({ k: st.k, x: st.x, y });
+  }
+
+  function cameraTargetForStep(step) {
+    const shot = tourShot(step);
+    let box = shot.box;
+    if (step.stage != null) box = stageViewBox(step.stage, getCameraInsets());
+    const pad = shot.pad == null ? viewportMargin() : shot.pad;
+    const target = camera.resolveBoxTarget(box, pad, shot.solo, {
+      maxK: shot.maxK,
+      focusX: shot.focusX != null ? shot.focusX : undefined,
+      focusBias: shot.focusBias,
+    });
+    if (step.stage != null) {
+      target.y = stageCameraY(step.stage, viewMode, target.k, target.x);
+    }
+    return target;
+  }
+
+  function laneDotWorldY(which, stageIdx, view, valsOpt) {
+    const band = which === "c" ? cBand : aBand;
+    const vals = valsOpt || frustrationVals(which, view);
+    return valueToY(band, vals[stageIdx]);
+  }
+
+  function alignPersonaPinboardToLanes(step, view, valsC, valsA) {
+    const board = document.getElementById("persona-pinboard");
+    if (!board || board.classList.contains("is-hidden")) return;
+    const si = step.stage != null ? step.stage : frustrationStageForStep(step);
+    const st = camera.getState();
+    const vpr = viewport.getBoundingClientRect();
+    const br = board.getBoundingClientRect();
+    ["c", "a"].forEach((w) => {
+      const pin = board.querySelector(`.pin-persona[data-which="${w}"]`);
+      if (!pin) return;
+      const wy = laneDotWorldY(w, si, view, w === "c" ? valsC : valsA);
+      const screenCy = vpr.top + st.y + wy * st.k;
+      pin.style.position = "absolute";
+      pin.style.left = "0";
+      pin.style.top = `${screenCy - br.top - pin.offsetHeight / 2}px`;
+    });
+  }
+
+  function alignPersonaPinboard(step) {
+    alignPersonaPinboardToLanes(
+      step,
+      viewMode,
+      frustrationVals("c", viewMode),
+      frustrationVals("a", viewMode)
+    );
+    enforcePersonaContentGap();
+  }
+
+  function personaRailScreenRight() {
+    const board = document.getElementById("persona-pinboard");
+    if (!board || board.classList.contains("is-hidden")) {
+      return viewport.getBoundingClientRect().left;
+    }
+    return board.getBoundingClientRect().right;
+  }
+
+  function leftmostMapGraphicScreenLeft() {
+    const vpr = viewport.getBoundingClientRect();
+    let minL = Infinity;
+    const sel =
+      "#fr-layer .fr-seg, #fr-layer .fr-dot, .stage-highlight-band, .stage-col .stage-name, .stage-col .stage-num, .stage-col .intervention-callout, .stage-col .intervention-stack, #intervention-leaders path";
+    world.querySelectorAll(sel).forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      const op = parseFloat(cs.opacity);
+      if (Number.isFinite(op) && op < 0.02) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 0.5 && r.height < 0.5) return;
+      if (r.right < vpr.left + 1 || r.left > vpr.right - 1) return;
+      minL = Math.min(minL, r.left);
+    });
+    return Number.isFinite(minL) ? minL : vpr.right;
+  }
+
+  function enforcePersonaContentGap() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const minLeft = personaRailScreenRight() + PERSONA_CONTENT_GAP_PX;
+    let contentL = leftmostMapGraphicScreenLeft();
+    let guard = 0;
+    while (contentL < minLeft - 0.5 && guard < 6) {
+      const deficit = minLeft - contentL;
+      const st = camera.getState();
+      camera.setState({ ...st, x: st.x + deficit });
+      contentL = leftmostMapGraphicScreenLeft();
+      guard += 1;
+    }
   }
 
   function syncOverviewPersonaScale() {
@@ -232,24 +365,6 @@
       btn.addEventListener("click", () => openPersonaModal(btn.dataset.which, step));
     });
     requestAnimationFrame(() => alignPersonaPinboard(step));
-  }
-
-  function alignPersonaPinboard(step) {
-    const board = document.getElementById("persona-pinboard");
-    if (!board || board.classList.contains("is-hidden")) return;
-    const si = step.stage != null ? step.stage : frustrationStageForStep(step);
-    ["c", "a"].forEach((w) => {
-      const pin = board.querySelector(`.pin-persona[data-which="${w}"]`);
-      const dot = world.querySelector(
-        `#fr-layer .fr-dot[data-stage="${si}"][data-which="${w}"]`
-      );
-      if (!pin || !dot) return;
-      const dr = dot.getBoundingClientRect();
-      const br = board.getBoundingClientRect();
-      pin.style.position = "absolute";
-      pin.style.left = "8px";
-      pin.style.top = `${dr.top + dr.height / 2 - br.top - pin.offsetHeight / 2}px`;
-    });
   }
 
   function syncInterventionLeaders() {
@@ -596,10 +711,10 @@
       s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
         ${calloutHtml}
         <span class="stage-num" style="top:${L.numTop}px">${i + 1}</span>
-        <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
+        <div class="title-slot" style="top:${L.titleTop}px;height:${TITLE_SLOT_H}px">
           <h3 class="stage-name">${stageTitle(st.name)}</h3>
         </div>
-        <div class="stage-icons icons-row" style="top:${iconsSlotTop}px;height:${ICON_SLOT_H}px">${icons}</div>
+        <div class="stage-icons icons-row" style="top:${L.iconsTop}px;height:${ICON_SLOT_H}px">${icons}</div>
       </div>`;
     }
     return s;
@@ -617,7 +732,8 @@
     return `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
   }
 
-  const GHOST_LINE_OP = 0.13;
+  const GHOST_LINE_OP = 0.075;
+  const GHOST_LINE_SW = 2.5;
 
   function coloredSegments(pts, vals, cls, beforeLine, compareAfter, opts) {
     const o = opts || {};
@@ -642,7 +758,7 @@
     const beforeLine = ghostView === "before";
     const pts = lanePts(vals, band, beforeLine, which);
     return coloredSegments(pts, vals, `fr-ghost-${which}`, beforeLine, false, {
-      sw: 3.5,
+      sw: GHOST_LINE_SW,
       opacity: GHOST_LINE_OP,
     });
   }
@@ -693,8 +809,8 @@
       let spines = "";
       for (let i = 0; i < STAGE_N; i++) {
         const L = stageStackLayout(i);
-        const upperEnd = L.stackTop - 6;
-        const lowerStart = L.iconsBottom + 6;
+        const upperEnd = L.spineUpperEnd;
+        const lowerStart = L.spineLowerStart;
         spineViews.forEach((vk) => {
           const cy = valueToY(cBand, frustrationVals("c", vk)[i]);
           const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
@@ -724,6 +840,7 @@
   }
 
   let morphAnim = 0;
+  let panelFadeAnim = 0;
   let stagePanelMode = "stage";
 
   function easeInOut(t) {
@@ -753,11 +870,11 @@
     const layer = document.getElementById("fr-layer");
     if (!layer) return;
     let html = coloredSegments(gpc, ggc, "fr-ghost-c", ghostJgC > 0.5, false, {
-      sw: 3.5,
+      sw: GHOST_LINE_SW,
       opacity: GHOST_LINE_OP,
     });
     html += coloredSegments(gpa, gga, "fr-ghost-a", ghostJgA > 0.5, false, {
-      sw: 3.5,
+      sw: GHOST_LINE_SW,
       opacity: GHOST_LINE_OP,
     });
     html += coloredSegments(pc, vc, clsC, jagC > 0.5, false);
@@ -810,9 +927,11 @@
       }
     });
 
-    applyContent();
-    if (stagePanelMode === "stage" && step.stage != null) syncStagePanel(step);
-    else refreshStagePanelContent(step, true);
+    const cam0 = camera.getState();
+    let camY1 = cam0.y;
+    if (step.stage != null) {
+      camY1 = stageCameraY(step.stage, toView, cam0.k, cam0.x);
+    }
 
     function stepFrame(now) {
       const u = Math.min(1, (now - t0) / dur);
@@ -841,26 +960,29 @@
 
       const si = frustrationStageForStep(step);
       syncMorphGauges(si, vc, va, e);
-      if (u < 1) morphAnim = requestAnimationFrame(stepFrame);
-      else {
+      if (step.stage != null) {
+        const y = cam0.y + (camY1 - cam0.y) * e;
+        camera.setState({ k: cam0.k, x: cam0.x, y });
+        alignPersonaPinboardToLanes(step, toView, vc, va);
+        enforcePersonaContentGap();
+      }
+      if (u < 1) {
+        morphAnim = requestAnimationFrame(stepFrame);
+      } else {
         app.classList.remove("view-morphing");
-        world.querySelectorAll(".stage-col").forEach((col) => {
-          col.classList.remove("stage-view-animate");
-          col.style.removeProperty("--stagger");
-        });
+        applyContent();
         renderMapGraphics(toView, false, focusStage);
         syncPersonaGauges(step);
-        syncPersonaPinboard(step);
-        alignPersonaPinboard(step);
         syncBottomBarTitle(step);
-        if (step.stage != null && stagePanelMode === "stage") {
+        if (stagePanelMode === "stage" && step.stage != null) {
           syncPanelHead(step.stage);
-          syncStagePanel(step);
+          refreshStagePanelContent(step, !prefersReducedMotion());
         }
         if (step.stage != null) {
-          refineStageCameraVert(step.stage);
           syncStageColumnsInView();
+          syncCalloutFit();
           alignPersonaPinboard(step);
+          enforcePersonaContentGap();
         }
         updatePanelScrollFade();
       }
@@ -901,10 +1023,26 @@
     const stageFocus = step && step.stage != null;
     if (stageFocus) {
       return {
-        left: MAP_EDGE_FADE_PX,
+        left: PERSONA_CONTENT_GAP_PX,
         top: 72,
         right: MAP_EDGE_FADE_PX,
         bottom: 58,
+      };
+    }
+    if (step && step.id === "compare") {
+      return {
+        left: 16,
+        top: 78,
+        right: 16,
+        bottom: 96,
+      };
+    }
+    if (step && step.id === "overview") {
+      return {
+        left: 16,
+        top: 78,
+        right: sidebarOpen ? 380 + 16 : 16,
+        bottom: 88,
       };
     }
     return {
@@ -932,6 +1070,7 @@
             solo: false,
             maxK: 2.05,
             focusX: STAGE_X[step.stage],
+            focusBias: STAGE_FOCUS_BIAS,
           };
         }
         return { box: overviewMapBox, pad: 36, ms: 800, solo: false };
@@ -1055,22 +1194,49 @@
     });
   }
 
+  function crossfadePanelBody(html) {
+    const stack = document.getElementById("panel-body-stack");
+    if (!stack) return;
+    const active = stack.querySelector(".panel-pane.is-active");
+    if (!active) return;
+    cancelAnimationFrame(panelFadeAnim);
+    stack.style.minHeight = `${active.offsetHeight}px`;
+    const incoming = document.createElement("div");
+    incoming.className = "stage-panel-body panel-pane panel-pane-incoming";
+    incoming.innerHTML = html;
+    stack.appendChild(incoming);
+    active.classList.remove("is-active");
+    active.classList.add("panel-pane-outgoing");
+    const t0 = performance.now();
+    const dur = 280;
+    function frame(now) {
+      const e = Math.min(1, (now - t0) / dur);
+      const eased = easeInOut(e);
+      active.style.opacity = String(Math.max(0.5, 1 - eased));
+      incoming.style.opacity = String(Math.max(0.5, eased));
+      if (e < 1) {
+        panelFadeAnim = requestAnimationFrame(frame);
+      } else {
+        active.remove();
+        incoming.id = "stage-panel-body";
+        incoming.className = "stage-panel-body panel-pane is-active";
+        incoming.style.opacity = "1";
+        stack.style.minHeight = "";
+      }
+    }
+    panelFadeAnim = requestAnimationFrame(frame);
+  }
+
   function refreshStagePanelContent(step, animate) {
     if (!stagePanelActive(step) || stagePanelMode !== "stage") return;
     syncPanelHead(step.stage);
     syncStagePanelFoot(step);
-    const body = document.getElementById("stage-panel-body");
     const html = buildStagePanelBodyHtml(step);
     if (animate && !prefersReducedMotion()) {
-      body.classList.add("panel-body-out");
-      window.setTimeout(() => {
-        body.innerHTML = html;
-        body.classList.remove("panel-body-out");
-        body.classList.add("panel-body-in");
-        window.setTimeout(() => body.classList.remove("panel-body-in"), 360);
-      }, 200);
+      crossfadePanelBody(html);
     } else {
-      body.innerHTML = html;
+      const body = document.getElementById("stage-panel-body");
+      if (body) body.innerHTML = html;
     }
     updatePanelScrollFade();
   }
@@ -1172,12 +1338,11 @@
       return;
     }
     band.classList.remove("is-hidden");
-    const left = STAGE_X[focus] - COL_W / 2;
-    band.style.left = `${left}px`;
-    band.style.width = `${COL_W}px`;
-    const L = stageStackLayout(focus);
-    band.style.top = `${L.stackTop - 8}px`;
-    band.style.height = `${MAP_H - L.stackTop + 8}px`;
+    const r = highlightBandRect(focus);
+    band.style.left = `${r.left}px`;
+    band.style.width = `${r.width}px`;
+    band.style.top = `${r.top}px`;
+    band.style.height = `${r.height}px`;
   }
 
   function syncQuotePins() {
@@ -1570,8 +1735,8 @@
         syncNavButtons();
         syncInterventionLeaders();
         if (step.stage != null) {
-          refineStageCameraVert(step.stage);
           syncStageColumnsInView();
+          syncCalloutFit();
         } else {
           syncOverviewPersonaScale();
         }
@@ -1584,12 +1749,34 @@
       shot.box = stageViewBox(step.stage, getCameraInsets());
     }
     const flyMs = stepAnim ? shot.ms || 820 : 0;
-    camera.flyToBox(shot.box, pad, flyMs, shot.solo, onEnd, {
+    const refineY =
+      step.stage != null
+        ? (t) => stageCameraY(step.stage, viewMode, t.k, t.x)
+        : undefined;
+    const onFlyTick = (e) => {
+      if (step.stage != null) {
+        const st = camera.getState();
+        camera.setState({
+          ...st,
+          y: stageCameraY(step.stage, viewMode, st.k, st.x),
+        });
+        alignPersonaPinboardToLanes(
+          step,
+          viewMode,
+          frustrationVals("c", viewMode),
+          frustrationVals("a", viewMode)
+        );
+        enforcePersonaContentGap();
+      }
+      if (e >= 1) onEnd(e);
+    };
+    camera.flyToBox(shot.box, pad, flyMs, shot.solo, flyMs > 0 ? onFlyTick : onEnd, {
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
+      focusBias: shot.focusBias,
+      refineY,
     });
     if (step.stage != null && !userNav) {
-      refineStageCameraVert(step.stage);
       syncStageColumnsInView();
       alignPersonaPinboard(step);
     } else if (step.id === "overview" || step.id === "compare") {
@@ -1733,6 +1920,8 @@
     if (!drag) return;
     drag = null;
     world.classList.remove("dragging");
+    const step = D.presentation[stepIndex];
+    if (step.stage != null) enforcePersonaContentGap();
     try {
       viewport.releasePointerCapture(e.pointerId);
     } catch (_) {}
@@ -1746,6 +1935,7 @@
       refineStageCameraVert(step.stage);
       syncStageColumnsInView();
       alignPersonaPinboard(step);
+      enforcePersonaContentGap();
     } else {
       syncOverviewPersonaScale();
     }

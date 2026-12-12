@@ -44,12 +44,13 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     );
   }
 
-  function targetForBox(box, k, focusX) {
+  function targetForBox(box, k, focusX, focusBias) {
     const { L, T, vw, vh } = view();
     let x = L + vw / 2 - (box.x + box.w / 2) * k;
     const y = T + vh / 2 - (box.y + box.h / 2) * k;
     if (focusX != null) {
-      x = L + vw * 0.34 - focusX * k;
+      const bias = focusBias != null ? focusBias : 0.34;
+      x = L + vw * bias - focusX * k;
     }
     return { k, x, y };
   }
@@ -108,6 +109,15 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     anim = requestAnimationFrame(step);
   }
 
+  function resolveBoxTarget(box, pad, solo, options) {
+    const opt = options || {};
+    const p = pad ?? DEFAULT_PAD;
+    let k = scaleFor(box, p);
+    if (opt.maxK != null) k = Math.min(k, opt.maxK);
+    k = clampScale(k, !!solo);
+    return targetForBox(box, k, opt.focusX, opt.focusBias);
+  }
+
   function flyToBox(box, pad, ms, solo, tick, options) {
     const opt = options || {};
     hold = {
@@ -117,11 +127,12 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
       solo: !!solo,
       maxK: opt.maxK,
       focusX: opt.focusX,
+      focusBias: opt.focusBias,
+      refineY: opt.refineY,
     };
-    let k = scaleFor(box, hold.pad);
-    if (hold.maxK != null) k = Math.min(k, hold.maxK);
-    k = clampScale(k, solo);
-    flyTo(targetForBox(box, k, hold.focusX), ms, tick);
+    let target = resolveBoxTarget(box, hold.pad, solo, opt);
+    if (opt.refineY != null) target = { ...target, y: opt.refineY(target) };
+    flyTo(target, ms, tick);
   }
 
   function flyToCenter(cx, cy, k, ms, tick) {
@@ -143,6 +154,8 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
       flyToBox(hold.box, hold.pad, 0, hold.solo, null, {
         maxK: hold.maxK,
         focusX: hold.focusX,
+        focusBias: hold.focusBias,
+        refineY: hold.refineY,
       });
     }
   }
@@ -160,5 +173,17 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     onTick = null;
   }
 
-  return { flyToBox, flyToCenter, fit, resize, getState, setState, stop, view, setInsetGetter };
+  return {
+    flyToBox,
+    flyToCenter,
+    flyTo,
+    fit,
+    resize,
+    getState,
+    setState,
+    stop,
+    view,
+    setInsetGetter,
+    resolveBoxTarget,
+  };
 };
