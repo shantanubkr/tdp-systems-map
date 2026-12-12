@@ -542,6 +542,8 @@
         columnStripForMode("stage")
       );
       syncInterventionLeaders(columnStripForMode("stage"));
+      syncCalloutBoxSize();
+      resolveCalloutCollisions();
     }
     syncCalloutBoxSize();
   }
