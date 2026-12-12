@@ -16,6 +16,9 @@
   --nav: 54px;
   --sidebar-w: 380px;
   --shadow: 2px 2px 0 #47000859;
+  --fr-green: #3faa52;
+  --fr-yellow: #f2c933;
+  --fr-red: #d93025;
 }
 
 * {
@@ -247,8 +250,8 @@ body::after {
 
 .app.step-overview .persona-sketch,
 .app.step-compare .persona-sketch {
-  height: 132px;
-  max-width: 76px;
+  height: 210px;
+  max-width: 112px;
 }
 
 .app.step-personas .lane-persona {
@@ -537,9 +540,9 @@ body::after {
 .lg-before::before {
   content: "";
   display: inline-block;
-  width: 20px;
+  width: 22px;
   height: 3px;
-  background: var(--red);
+  background: var(--ink);
   margin-right: 6px;
   vertical-align: middle;
 }
@@ -547,11 +550,153 @@ body::after {
 .lg-after::before {
   content: "";
   display: inline-block;
-  width: 20px;
-  height: 3px;
-  background: var(--sage);
+  width: 22px;
+  height: 0;
+  border-top: 3px dashed var(--ink);
   margin-right: 6px;
   vertical-align: middle;
+  opacity: 0.75;
+}
+
+.fr-color-key {
+  position: absolute;
+  left: 10px;
+  bottom: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink2);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fck-bar {
+  position: relative;
+  width: 12px;
+  height: 76px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink);
+  background: linear-gradient(to bottom, var(--fr-red) 0%, var(--fr-red) 33%, var(--fr-yellow) 34%, var(--fr-yellow) 66%, var(--fr-green) 67%, var(--fr-green) 100%);
+}
+
+.fck-mid {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.fr-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.fg-label {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink2);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.fg-track {
+  position: relative;
+  width: 10px;
+  height: 72px;
+  margin: 4px 0;
+  border-radius: 5px;
+  border: 1.5px solid var(--ink);
+  background: linear-gradient(to bottom, var(--fr-red), var(--fr-yellow), var(--fr-green));
+}
+
+.fg-marker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  transition: top 0.45s ease, background 0.35s ease;
+  box-shadow: 0 0 0 2px var(--cream);
+}
+
+.persona-rail {
+  position: absolute;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(-50%);
+  z-index: 7;
+  max-width: 250px;
+}
+
+.persona-rail .lane-persona {
+  position: static;
+  left: auto;
+  transform: none;
+  max-width: none;
+}
+
+#fr-layer .fr-dot-dim {
+  opacity: 0.35;
+}
+
+.app.step-overview .fg-track {
+  height: 80px;
+}
+
+.app.step-stage-focus #fr-layer .fr-seg {
+  opacity: 0.22;
+}
+
+.app.step-stage-focus #fr-layer .fr-dot:not(.fr-dot-dim) {
+  opacity: 1;
+}
+
+.intervention-callout {
+  position: absolute;
+  z-index: 12;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transform: rotate(-1.5deg);
+}
+
+.app.view-before .intervention-callout {
+  opacity: 0.45;
+}
+
+.stage-num {
+  display: block;
+  font-family: var(--head);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink2);
+  margin-bottom: 2px;
+}
+
+.path-strip {
+  stroke-linecap: round;
 }
 
 .chrome {

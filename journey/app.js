@@ -25,9 +25,22 @@
   const frLane = Math.round(laneInner * 0.44);
   const pathTop = bodyTop + frLane + gap;
   const iconsSlotTop = pathTop + TITLE_SLOT_H;
-  const pathY = iconsSlotTop + ICON_SLOT_H + 16;
+  const stripY = iconsSlotTop + ICON_SLOT_H + 8;
   const pathBottom = pathTop + pathBlock;
-  const detailTop = pathY + 26;
+  const detailTop = stripY + 22;
+  const BUILD = window.JOURNEY_BUILD || "";
+  function bust(path) {
+    return BUILD ? `${path}?v=${BUILD}` : path;
+  }
+
+  const INTERVENTIONS = [
+    { stage: 1, label: "First Step pack", col: 0 },
+    { stage: 2, label: "Settlement Companion", col: -1 },
+    { stage: 2, label: "QR response", col: 0 },
+    { stage: 2, label: "Cost of delay sheet", col: 1 },
+    { stage: 3, label: "Mediator or Lok Adalat", col: 0 },
+    { stage: 4, label: "Early settlement", col: 0 },
+  ];
   const cBand = { top: bodyTop, bottom: pathTop - gap };
   const aBand = { top: pathBottom + gap, bottom: pathBottom + gap + frLane };
   const MAP_H = aBand.bottom + PANEL_INSET + 6;
@@ -123,6 +136,44 @@
     return view === "after" ? lane.after : lane.today;
   }
 
+  const FR_GREEN = "#3faa52";
+  const FR_YELLOW = "#f2c933";
+  const FR_RED = "#d93025";
+
+  function frLevel(v) {
+    const t = Math.max(0, Math.min(1, v));
+    if (t < 0.45) return "low";
+    if (t < 0.65) return "mid";
+    return "high";
+  }
+
+  function frColor(v) {
+    const L = frLevel(v);
+    if (L === "low") return FR_GREEN;
+    if (L === "mid") return FR_YELLOW;
+    return FR_RED;
+  }
+
+  function frAtX(x, vals) {
+    if (x <= STAGE_X[0]) return vals[0];
+    for (let i = 0; i < STAGE_N - 1; i++) {
+      if (x >= STAGE_X[i] && x <= STAGE_X[i + 1]) {
+        const t = (x - STAGE_X[i]) / (STAGE_X[i + 1] - STAGE_X[i]);
+        return vals[i] + (vals[i + 1] - vals[i]) * t;
+      }
+    }
+    return vals[STAGE_N - 1];
+  }
+
+  function frustrationStageForStep(step) {
+    if (step.stage != null) return step.stage;
+    return 0;
+  }
+
+  function viewKey(mView) {
+    return mView === "after" ? "after" : "before";
+  }
+
   function stageTitle(label) {
     const parts = {
       "Accused appears, gets bail": ["Accused appears,", "gets bail"],
@@ -202,7 +253,7 @@
   }
 
   function iconImg(key, size) {
-    return `<img class="art-icon" src="./assets/icons/${esc(key)}.svg" width="${size}" height="${size}" alt="" />`;
+    return `<img class="art-icon" src="${bust(`./assets/icons/${key}.svg`)}" width="${size}" height="${size}" alt="" />`;
   }
 
   function buildMapHtml() {
@@ -216,40 +267,53 @@
           <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="3" result="n"/>
           <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/>
         </filter>
-        <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L7,4 L0,7 Z" fill="${INK}"/>
-        </marker>
       </defs>`;
-    s += `<g id="fr-layer"></g>`;
+    s += `<g id="stage-strip">`;
     for (let i = 0; i < STAGE_N - 1; i++) {
-      s += `<line class="path-arrow" x1="${STAGE_X[i] + 26}" y1="${pathY}" x2="${STAGE_X[i + 1] - 26}" y2="${pathY}" stroke="${INK}" stroke-width="3.5" marker-end="url(#arr)"/>`;
+      s += `<line class="path-strip" x1="${STAGE_X[i]}" y1="${stripY}" x2="${STAGE_X[i + 1]}" y2="${stripY}" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
     }
-    s += `<path class="path-settle-loop" d="M ${STAGE_X[6] - 26} ${pathY + 56} Q ${STAGE_X[6]} ${pathY + 102} ${STAGE_X[7] - 26} ${pathY + 8}" fill="none" stroke="${MUTE}" stroke-width="2.5" stroke-dasharray="8 6"/>`;
-    s += `</svg>`;
+    s += `</g><g id="spine-layer"></g><g id="fr-layer"></g></svg>`;
 
-    s += `<div class="fr-scale" style="top:${cBand.top}px;height:${aBand.bottom - cBand.top}px">
-      <span class="fr-scale-top">Frustrated</span>
-      <div class="bar"></div>
-      <span class="fr-scale-bottom">Calm</span>
+    s += `<div class="fr-color-key" aria-hidden="true">
+      <span class="fck-top">High</span>
+      <div class="fck-bar"><span class="fck-mid">Middle</span></div>
+      <span class="fck-bottom">Low</span>
     </div>`;
 
     s += `<div id="compare-legend" class="compare-legend is-hidden">
-      <span class="lg-before">Before</span>
-      <span class="lg-after">After (First Step)</span>
+      <span class="lg-before">Before, solid line</span>
+      <span class="lg-after">After, dashed line</span>
     </div>`;
 
-    function persona(which) {
+    function personaRail(which) {
       const p = which === "c" ? D.complainant : D.accused;
       const cy = which === "c" ? (cBand.top + cBand.bottom) / 2 : (aBand.top + aBand.bottom) / 2;
       const allies = `<div class="persona-allies">${p.allies
         .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
         .join("")}</div>`;
-      return `<div class="lane-persona" data-which="${which}" style="top:${cy}px">
-        <img class="persona-sketch" src="./${p.image}" alt="" />
-        <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span>${allies}</div>
+      return `<div class="persona-rail" data-which="${which}" style="top:${cy}px">
+        <div class="fr-gauge" aria-hidden="true">
+          <span class="fg-label fg-top">Frustrated</span>
+          <div class="fg-track"><span class="fg-marker"></span></div>
+          <span class="fg-label fg-bottom">Calm</span>
+        </div>
+        <div class="lane-persona">
+          <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
+          <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span>${allies}</div>
+        </div>
       </div>`;
     }
-    s += persona("c") + persona("a");
+    s += personaRail("c") + personaRail("a");
+
+    INTERVENTIONS.forEach((inv) => {
+      const sx = STAGE_X[inv.stage];
+      const col = inv.col || 0;
+      const left = sx + col * 54 - 78;
+      const top = iconsSlotTop - 44 - (inv.stage === 2 ? Math.abs(col) * 6 : 0);
+      s += `<button type="button" class="intervention-callout" data-stage="${inv.stage}" style="left:${left}px;top:${top}px" aria-label="${esc(inv.label)}">
+        <span class="callout-label">${esc(inv.label)}</span>
+      </button>`;
+    });
 
     D.stickies.forEach((st, si) => {
       const sx = STAGE_X[st.stage];
@@ -284,10 +348,10 @@
 
       s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
         <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
+          <span class="stage-num">${i + 1}</span>
           <h3 class="stage-name">${stageTitle(st.name)}</h3>
         </div>
         <div class="stage-icons icons-row" style="top:${iconsSlotTop}px;height:${ICON_SLOT_H}px">${icons}</div>
-        <button type="button" class="pn" data-stage="${i}" style="top:${pathY}px" aria-label="Focus ${esc(st.name)}"></button>
         <div class="stage-detail" style="top:${detailTop}px">
           <div class="detail-cols">
             <div class="detail-left">
@@ -317,37 +381,84 @@
     return `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
   }
 
-  function renderFrustration(view, compare) {
-    const layer = document.getElementById("fr-layer");
-    if (!layer) return;
+  function coloredSegments(pts, vals, cls, beforeLine, compareAfter) {
+    const sw = beforeLine ? 8 : 7;
     let html = "";
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const va = frAtX(a.x, vals);
+      const vb = frAtX(b.x, vals);
+      const col = frColor((va + vb) / 2);
+      const dash = compareAfter ? ` stroke-dasharray="9 6" opacity="0.9"` : "";
+      html += `<line class="fr-seg ${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" stroke-linecap="${beforeLine ? "butt" : "round"}" stroke-linejoin="${beforeLine ? "miter" : "round"}"${dash}/>`;
+    }
+    return html;
+  }
+
+  function renderMapGraphics(view, compare, focusStage) {
+    const layer = document.getElementById("fr-layer");
+    const spineLayer = document.getElementById("spine-layer");
+    if (!layer) return;
     const modes = compare
       ? [
-          { which: "c", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-c" },
-          { which: "a", view: "today", stroke: RED, sw: 9, cls: "fr-compare-before-a" },
-          { which: "c", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-c" },
-          { which: "a", view: "after", stroke: SAGE, sw: 8, cls: "fr-compare-after-a" },
+          { which: "c", view: "before", cls: "fr-compare-before-c" },
+          { which: "a", view: "before", cls: "fr-compare-before-a" },
+          { which: "c", view: "after", cls: "fr-compare-after-c" },
+          { which: "a", view: "after", cls: "fr-compare-after-a" },
         ]
       : [
-          { which: "c", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-c" },
-          { which: "a", view, stroke: view === "after" ? SAGE : RED, sw: view === "after" ? 9 : 11, cls: "fr-main-a" },
+          { which: "c", view: view === "after" ? "after" : "before", cls: "fr-main-c" },
+          { which: "a", view: view === "after" ? "after" : "before", cls: "fr-main-a" },
         ];
+    let html = "";
     modes.forEach((m) => {
       const band = m.which === "c" ? cBand : aBand;
       const vals = frustrationVals(m.which, m.view);
-      const beforeLine = m.view === "today" || m.view === "before";
+      const beforeLine = m.view === "before";
       const pts = lanePts(vals, band, beforeLine, m.which);
-      const cap = beforeLine ? "butt" : "round";
-      const join = beforeLine ? "miter" : "round";
-      const sw = beforeLine ? 8 : m.sw;
-      if (!compare && beforeLine) {
-        html += `<path class="fr-fill" d="${fillPath(pts, band)}" fill="url(#hatch)" opacity="0.35"/>`;
-      }
-      html += polySvg(pts, `fr-poly ${m.cls}`, m.stroke, sw, cap, join, !beforeLine);
+      html += coloredSegments(pts, vals, m.cls, beforeLine, compare && m.view === "after");
+      vals.forEach((v, i) => {
+        const y = valueToY(band, v);
+        const col = frColor(v);
+        const dotR = frLevel(v) === "high" ? 8 : frLevel(v) === "mid" ? 7 : 6;
+        const op = compare && m.view === "after" ? 0.9 : 1;
+        html += `<circle class="fr-dot ${m.cls}-dot" data-stage="${i}" data-which="${m.which}" cx="${STAGE_X[i]}" cy="${y}" r="${dotR}" fill="${col}" stroke="${INK}" stroke-width="1.5" opacity="${op}"/>`;
+      });
     });
     layer.innerHTML = html;
-    layer.querySelectorAll(".fr-poly").forEach((el) => {
-      el.dataset.len = String(el.getTotalLength());
+    if (focusStage >= 0) {
+      layer.querySelectorAll(".fr-dot").forEach((d) => {
+        d.classList.toggle("fr-dot-dim", +d.dataset.stage !== focusStage);
+      });
+    }
+    if (spineLayer) {
+      const spineViews = compare ? ["before", "after"] : [view === "after" ? "after" : "before"];
+      let spines = "";
+      for (let i = 0; i < STAGE_N; i++) {
+        spineViews.forEach((vk) => {
+          const cy = valueToY(cBand, frustrationVals("c", vk)[i]);
+          const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
+          const isAfter = vk === "after";
+          const op = compare ? (isAfter ? 0.38 : 0.52) : 0.48;
+          const dash = compare && isAfter ? ' stroke-dasharray="5 4"' : "";
+          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
+        });
+      }
+      spineLayer.innerHTML = spines;
+    }
+  }
+
+  function syncPersonaGauges(step) {
+    const si = frustrationStageForStep(step);
+    world.querySelectorAll(".persona-rail").forEach((rail) => {
+      const which = rail.dataset.which;
+      const v = frustrationVals(which, viewMode)[si];
+      const marker = rail.querySelector(".fg-marker");
+      if (marker) {
+        marker.style.top = `${(1 - v) * 100}%`;
+        marker.style.background = frColor(v);
+      }
     });
   }
 
@@ -372,18 +483,24 @@
       const jag = toView === "before" || (toView === "after" && e < 0.5);
       const pc = lanePts(vc, bandC, jag, "c");
       const pa = lanePts(va, bandA, jag, "a");
-      const stroke = toView === "after" && u > 0.5 ? SAGE : RED;
       if (layer) {
-        layer.innerHTML = "";
-        if (toView === "before" || u < 0.6) {
-          layer.innerHTML += `<path class="fr-fill" d="${fillPath(pc, bandC)}" fill="url(#hatch)" opacity="${0.35 * (1 - e * (toView === "after" ? 1 : 0))}"/>`;
-        }
-        const sw = 8 + (1 - e) * 2;
-        layer.innerHTML += polySvg(pc, "fr-main-c", stroke, sw, "butt", "miter", false);
-        layer.innerHTML += polySvg(pa, "fr-main-a", stroke, sw, "butt", "miter", false);
+        let html = coloredSegments(pc, vc, "fr-main-c", jag, false);
+        html += coloredSegments(pa, va, "fr-main-a", jag, false);
+        vc.forEach((v, i) => {
+          const y = valueToY(cBand, v);
+          html += `<circle cx="${STAGE_X[i]}" cy="${y}" r="6" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
+        });
+        va.forEach((v, i) => {
+          const y = valueToY(aBand, v);
+          html += `<circle cx="${STAGE_X[i]}" cy="${y}" r="6" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
+        });
+        layer.innerHTML = html;
       }
       if (u < 1) morphAnim = requestAnimationFrame(step);
-      else renderFrustration(toView, false);
+      else {
+        renderMapGraphics(toView, false, frustrationStageForStep(D.presentation[stepIndex]));
+        syncPersonaGauges(D.presentation[stepIndex]);
+      }
     }
     morphAnim = requestAnimationFrame(step);
   }
@@ -474,9 +591,9 @@
     writeUrl(stepIndex, v);
     applyContent();
     const step = D.presentation[stepIndex];
-    if (step.id === "compare") renderFrustration(v, true);
+    if (step.id === "compare") renderMapGraphics(v, true, frustrationStageForStep(step));
     else if (animate) morphView(v);
-    else renderFrustration(v, false);
+    else renderMapGraphics(v, false, frustrationStageForStep(step));
     const st = D.presentation[stepIndex];
     if (st.stage != null) {
       requestAnimationFrame(() => {
@@ -539,8 +656,10 @@
 
     document.getElementById("compare-legend").classList.toggle("is-hidden", step.id !== "compare");
 
-    if (step.id === "compare") renderFrustration(viewMode, true);
-    else renderFrustration(viewMode, false);
+    const focusStage = step.stage != null ? step.stage : -1;
+    if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
+    else renderMapGraphics(viewMode, false, focusStage);
+    syncPersonaGauges(step);
 
     document.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.classList.toggle("on", +btn.dataset.index === stepIndex);

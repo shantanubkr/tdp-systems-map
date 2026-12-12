@@ -8,7 +8,15 @@
       content="Section 138 cheque bounce journey map, Taarikh pe Taarikh."
     />
     <title>Cheque bounce journey, Taarikh pe Taarikh</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <script src="./build-id.js"></script>
+    <link rel="stylesheet" href="./styles.css" id="journey-css" />
+    <script>
+      (function () {
+        var v = window.JOURNEY_BUILD || "1";
+        var css = document.getElementById("journey-css");
+        if (css) css.href = "./styles.css?v=" + encodeURIComponent(v);
+      })();
+    </script>
   </head>
   <body>
     <div class="app" id="app">
@@ -51,8 +59,13 @@
 
     </div>
 
-    <script src="./data.js"></script>
-    <script src="./camera.js"></script>
-    <script src="./app.js"></script>
+    <script>
+      (function () {
+        var v = window.JOURNEY_BUILD || "1";
+        ["data.js", "camera.js", "app.js"].forEach(function (f) {
+          document.write('<script src="./' + f + "?v=" + encodeURIComponent(v) + '"><\/script>');
+        });
+      })();
+    </script>
   </body>
 </html>
