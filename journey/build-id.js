@@ -1,1 +1,1 @@
-window.JOURNEY_BUILD = "206232a";
+window.JOURNEY_BUILD = "5b732c6";
