@@ -84,6 +84,7 @@
     const iconsBottom = iconsTop + ICON_SLOT_H;
     if (mode === "overview") {
       const nameTop = pathTop;
+      const iconsTop = pathTop + 58;
       const numTop = nameTop - GAP_OVERVIEW_NUM_NAME - STAGE_NUM_H;
       const calloutZoneTop = numTop - GAP_OVERVIEW_NUM_NAME - CALLOUT_ZONE_H;
       return {
@@ -92,10 +93,11 @@
         nameTop,
         numTop,
         calloutZoneTop,
-        iconsBottom,
+        iconsBottom: iconsTop + ICON_SLOT_H,
         spineUpperStop: calloutZoneTop - 6,
-        spineLowerStart: iconsBottom + 6,
+        spineLowerStart: iconsTop + ICON_SLOT_H + 6,
         gapAboveNum: GAP_OVERVIEW_NUM_NAME,
+        titleSlotH: 58,
       };
     }
     const nameTop = iconsTop - GAP_NAME_ICONS - TITLE_SLOT_H;
@@ -111,6 +113,7 @@
       spineUpperStop: calloutZoneTop - 6,
       spineLowerStart: iconsBottom + 6,
       gapAboveNum: GAP_CALLOUT_NUM,
+      titleSlotH: TITLE_SLOT_H,
     };
   }
 
@@ -145,7 +148,7 @@
       const callout = col.querySelector(".intervention-callout");
       if (titleSlot) {
         titleSlot.style.top = `${L.titleTop}px`;
-        titleSlot.style.height = `${TITLE_SLOT_H}px`;
+        titleSlot.style.height = `${strip.titleSlotH}px`;
       }
       if (icons) icons.style.top = `${L.iconsTop}px`;
       if (num) num.style.top = `${L.numTop}px`;
