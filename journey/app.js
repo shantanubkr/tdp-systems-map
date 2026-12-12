@@ -35,7 +35,8 @@
     return BUILD ? `${path}?v=${BUILD}` : path;
   }
 
-  const STAGE_VIEW_NEIGHBORS = 3;
+  const STAGE_MIN_SCREEN_PX = 13;
+  const MAP_EDGE_FADE_PX = 24;
   const INTERVENTIONS = [
     { stage: 1, lines: ["First Step pack"] },
     {
@@ -74,33 +75,38 @@
     return { inv, titleTop, numTop, calloutTop, iconsTop, iconsBottom, stackTop };
   }
 
-  function stageViewBox(focus) {
-    const pad = 14;
-    const mapW = 780;
-    const mapVH = 770;
-    const y = bodyTop - 52;
-    const h = aBand.bottom - y + 62;
-    let r = STAGE_VIEW_NEIGHBORS;
-    let i0 = 0;
-    let i1 = STAGE_N - 1;
-    let x = 0;
-    let w = MAP_W;
-    for (; r >= 1; r--) {
-      i0 = Math.max(0, focus - r);
-      i1 = Math.min(STAGE_N - 1, focus + r);
-      x = Math.max(0, STAGE_X[i0] - COL_W / 2 - 12);
-      w = STAGE_X[i1] + COL_W / 2 + 36 - x;
-      const kEst = Math.min((mapW - pad * 2) / w, (mapVH - pad * 2) / h);
-      if (kEst >= 0.72) break;
+  function stageColumnBox(i0, i1) {
+    const x = STAGE_X[i0] - COL_W / 2;
+    const w = STAGE_X[i1] + COL_W / 2 - x;
+    return { x, w };
+  }
+
+  function stageViewBox(focus, inset) {
+    const pad = 18;
+    const Lf = stageStackLayout(focus);
+    const y = Math.min(cBand.top - 28, Lf.stackTop - 36);
+    const h = aBand.bottom + 20 - y;
+    const ins = inset || { left: MAP_EDGE_FADE_PX, top: 72, right: MAP_EDGE_FADE_PX, bottom: 58 };
+    let vw = 760;
+    let vh = 716;
+    if (typeof document !== "undefined") {
+      const vp = document.getElementById("viewport");
+      if (vp) {
+        const r = vp.getBoundingClientRect();
+        vw = Math.max(80, r.width - ins.left - ins.right);
+        vh = Math.max(80, r.height - ins.top - ins.bottom);
+      }
     }
-    if (r < 1) {
-      r = 1;
-      i0 = Math.max(0, focus - r);
-      i1 = Math.min(STAGE_N - 1, focus + r);
-      x = Math.max(0, STAGE_X[i0] - COL_W / 2 - 12);
-      w = STAGE_X[i1] + COL_W / 2 + 36 - x;
+    let pick = null;
+    for (let r = 0; r <= 2; r++) {
+      const i0 = Math.max(0, focus - r);
+      const i1 = Math.min(STAGE_N - 1, focus + r);
+      const col = stageColumnBox(i0, i1);
+      const kEst = Math.min((vw - pad * 2) / col.w, (vh - pad * 2) / h);
+      pick = { x: col.x, y, w: col.w, h, i0, i1, kEst };
+      if (kEst >= 0.48) break;
     }
-    return { x, y, w, h, i0, i1 };
+    return pick || { x: 0, y, w: MAP_W, h, i0: 0, i1: STAGE_N - 1, kEst: 0.1 };
   }
 
   function syncPersonaPinboard(step) {
@@ -330,6 +336,14 @@
     return D.afterStageNames[i] || D.stages[i].name;
   }
 
+  function stageChromeTitle(stageIdx, view) {
+    const st = D.stages[stageIdx];
+    const primary = view === "after" ? stageLabel(stageIdx, "after") : st.name;
+    const beforeName = st.name;
+    const showBefore = view === "after" && primary !== beforeName;
+    return { primary, beforeLine: showBefore ? `Before: ${beforeName}` : "" };
+  }
+
   function iconsForStage(i, view) {
     const st = D.stages[i];
     if (view !== "after") return [...st.artefacts];
@@ -437,8 +451,8 @@
 
     D.stickies.forEach((st, si) => {
       const sx = STAGE_X[st.stage];
-      const top = st.stage === 6 ? pathTop + 18 : cBand.top + 8;
-      const left = st.stage === 6 ? sx - 104 : sx - 118;
+      const top = st.stage === 6 ? cBand.top + 6 : cBand.top + 8;
+      const left = st.stage === 6 ? sx + 42 : sx - 118;
       s += `<div class="sticky-note sticky-before-only" data-sticky="${si}" style="left:${left}px;top:${top}px">${st.lines.map(esc).join("<br/>")}</div>`;
     });
 
@@ -492,7 +506,7 @@
       const va = frAtX(a.x, vals);
       const vb = frAtX(b.x, vals);
       const col = frColor((va + vb) / 2);
-      const dash = compareAfter ? ` stroke-dasharray="9 6" opacity="0.9"` : "";
+      const dash = compareAfter ? ` stroke-dasharray="10 7" opacity="0.92"` : "";
       html += `<line class="fr-seg ${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" stroke-linecap="${beforeLine ? "butt" : "round"}" stroke-linejoin="${beforeLine ? "miter" : "round"}"${dash}/>`;
     }
     return html;
@@ -546,7 +560,7 @@
           const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
           const isAfter = vk === "after";
           const op = compare ? (isAfter ? 0.38 : 0.52) : 0.48;
-          const dash = compare && isAfter ? ' stroke-dasharray="5 4"' : "";
+          const dash = compare && isAfter ? ' stroke-dasharray="10 7"' : "";
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
         });
@@ -664,6 +678,9 @@
         syncPersonaGauges(step);
         syncPersonaPinboard(step);
         alignPersonaPinboard(step);
+        syncBottomBarTitle(step);
+        if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
+        updatePanelScrollFade();
       }
     }
     morphAnim = requestAnimationFrame(stepFrame);
@@ -697,6 +714,25 @@
     }
   }
 
+  function getCameraInsets() {
+    const step = D.presentation[stepIndex];
+    const stageFocus = step && step.stage != null;
+    if (stageFocus) {
+      return {
+        left: MAP_EDGE_FADE_PX,
+        top: 72,
+        right: MAP_EDGE_FADE_PX,
+        bottom: 58,
+      };
+    }
+    return {
+      left: 16,
+      top: 72,
+      right: sidebarOpen ? 380 + 16 : 16,
+      bottom: 58,
+    };
+  }
+
   function tourShot(step) {
     switch (step.id) {
       case "overview":
@@ -706,13 +742,14 @@
         return { box: overviewMapBox, pad: 40, ms: 780, solo: false, maxK: 1.06 };
       default:
         if (step.stage != null) {
-          const box = stageViewBox(step.stage);
+          const box = stageViewBox(step.stage, getCameraInsets());
           return {
             box,
-            pad: 10,
+            pad: 16,
             ms: 700,
             solo: false,
-            maxK: 1.45,
+            maxK: 1.85,
+            focusX: STAGE_X[step.stage],
           };
         }
         return { box: overviewMapBox, pad: 36, ms: 800, solo: false };
@@ -760,12 +797,16 @@
       : "";
   }
 
-  function htmlArtefactPanel(key) {
+  function htmlArtefactPanel(key, stageIdx) {
     const a = D.artefactByKey[key];
     if (!a) return "";
     const afterText = a.after != null ? a.after : D.meta.noChangeText;
+    const stageLine =
+      stageIdx != null ? `<p class="panel-art-stage">${esc(stageLabel(stageIdx, viewMode))}</p>` : "";
     let html = `<button type="button" class="panel-back" id="stage-panel-back">← Back to stage</button>`;
+    html += stageLine;
     html += `<div class="side-icon">${iconImg(a.icon, 56)}</div>`;
+    html += `<h3 class="panel-art-title">${esc(a.name)}</h3>`;
     html += `<section><h3>What it is</h3><p>${esc(a.whatItIs)}</p></section>`;
     html += `<section><h3>What it isn't</h3><p>${esc(a.whatItIsnt)}</p></section>`;
     html += `<section><h3>Before</h3><p>${esc(a.before)}</p></section>`;
@@ -793,9 +834,9 @@
     }
     stagePanelMode = "artefact";
     closeStagePanelOverlay();
-    document.getElementById("stage-panel-kicker").textContent = `Stage ${step.stage + 1}`;
-    document.getElementById("stage-panel-title").textContent = a.name;
-    document.getElementById("stage-panel-body").innerHTML = htmlArtefactPanel(key);
+    syncPanelHead(step.stage);
+    document.getElementById("stage-panel-body").innerHTML = htmlArtefactPanel(key, step.stage);
+    syncStagePanelFoot(false);
     document.getElementById("stage-panel-back")?.addEventListener("click", () => {
       stagePanelMode = "stage";
       syncStagePanel(step);
@@ -819,6 +860,44 @@
     }
   }
 
+  function syncPanelHead(stageIdx, titleOverride) {
+    const meta = stageChromeTitle(stageIdx, viewMode);
+    document.getElementById("stage-panel-kicker").textContent = `Stage ${stageIdx + 1}`;
+    const beforeEl = document.getElementById("stage-panel-before");
+    if (meta.beforeLine) {
+      beforeEl.textContent = meta.beforeLine;
+      beforeEl.classList.remove("is-hidden");
+    } else {
+      beforeEl.textContent = "";
+      beforeEl.classList.add("is-hidden");
+    }
+    document.getElementById("stage-panel-title").textContent = titleOverride || meta.primary;
+  }
+
+  function syncStagePanelFoot(show) {
+    const foot = document.querySelector(".stage-panel-foot");
+    if (foot) foot.classList.toggle("is-hidden", !show);
+  }
+
+  function syncBottomBarTitle(step) {
+    const beforeEl = document.getElementById("step-before");
+    if (step.stage == null) {
+      beforeEl.classList.add("is-hidden");
+      beforeEl.textContent = "";
+      document.getElementById("step-title").textContent = step.title;
+      return;
+    }
+    const meta = stageChromeTitle(step.stage, viewMode);
+    document.getElementById("step-title").textContent = meta.primary;
+    if (meta.beforeLine) {
+      beforeEl.textContent = meta.beforeLine;
+      beforeEl.classList.remove("is-hidden");
+    } else {
+      beforeEl.textContent = "";
+      beforeEl.classList.add("is-hidden");
+    }
+  }
+
   function syncStagePanel(step) {
     const panel = document.getElementById("stage-panel");
     const on = stagePanelActive(step);
@@ -827,14 +906,15 @@
     if (!on) {
       closeStagePanelOverlay();
       stagePanelMode = "stage";
+      syncStagePanelFoot(false);
       return;
     }
     if (stagePanelMode === "artefact") return;
     stagePanelMode = "stage";
     closeStagePanelOverlay();
     const st = D.stages[step.stage];
-    document.getElementById("stage-panel-kicker").textContent = `Stage ${step.stage + 1}`;
-    document.getElementById("stage-panel-title").textContent = st.name;
+    syncPanelHead(step.stage);
+    syncStagePanelFoot(true);
     const people = st.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
     const tlim = st.timeLimit
       ? `<p class="time-limit"><strong>Time limit.</strong> ${esc(st.timeLimit.text)}</p>`
@@ -854,19 +934,26 @@
       <section class="panel-narrative">
         <h3>${viewMode === "after" ? "After" : "Before"}</h3>
         <p class="narrative-line">${esc(line)}</p>
-      </section>
-      <div class="stage-panel-actions">
-        <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
-      </div>`;
-    document.getElementById("stage-panel-changed")?.addEventListener("click", () => {
-      if (step.stage != null) openStageChangedOverlay(step.stage);
-    });
+      </section>`;
+    updatePanelScrollFade();
   }
 
   function closeStagePanelOverlay() {
     const el = document.getElementById("stage-panel-overlay");
     el.classList.add("is-hidden");
     el.setAttribute("aria-hidden", "true");
+    app.classList.remove("stage-panel-overlay-open");
+    updatePanelScrollFade();
+  }
+
+  function updatePanelScrollFade() {
+    const sc = document.getElementById("stage-panel-scroll");
+    const ov = document.getElementById("stage-panel-overlay-body");
+    [sc, ov].forEach((el) => {
+      if (!el) return;
+      const overflow = el.scrollHeight > el.clientHeight + 4;
+      el.classList.toggle("has-scroll", overflow);
+    });
   }
 
   function openStageChangedOverlay(i) {
@@ -874,6 +961,8 @@
     const el = document.getElementById("stage-panel-overlay");
     el.classList.remove("is-hidden");
     el.setAttribute("aria-hidden", "false");
+    app.classList.add("stage-panel-overlay-open");
+    updatePanelScrollFade();
   }
 
   function syncStageHighlight(focus) {
@@ -892,41 +981,9 @@
     band.style.height = `${MAP_H - L.stackTop + 8}px`;
   }
 
-  function syncQuotePins(focus) {
+  function syncQuotePins() {
     const layer = world.querySelector("#quote-pin-layer");
-    if (!layer) return;
-    layer.innerHTML = "";
-    if (focus < 0) return;
-    const st = D.stages[focus];
-    const sx = STAGE_X[focus];
-    const complainY = laneY("c", focus);
-    const accusedY = laneY("a", focus);
-
-    function addPin(which, quote, dotY) {
-      if (!quote || !quote.text) return;
-      const side = which === "c" || which === "complainant" ? -1 : 1;
-      const pinCls =
-        which === "c" || which === "complainant" ? "complainant" : which === "a" || which === "accused" ? "accused" : "other";
-      const cardW = 200;
-      const cardLeft = side < 0 ? sx - COL_W * 0.48 : sx + 22;
-      const cardTop = side < 0 ? dotY - 72 : dotY + 10;
-      const lineEndX = cardLeft + (side < 0 ? cardW - 8 : 8);
-      const lineEndY = cardTop + 20;
-      layer.insertAdjacentHTML(
-        "beforeend",
-        `<svg class="quote-leader" aria-hidden="true"><line x1="${sx}" y1="${dotY}" x2="${lineEndX}" y2="${lineEndY}" stroke="${INK}" stroke-width="1.2"/></svg>
-        <div class="quote-pin ${pinCls}" style="left:${cardLeft}px;top:${cardTop}px;max-width:${cardW}px">
-          <span class="quote-who">${esc(quoteLabel(quote))}</span>
-          <p>${esc(quote.text)}</p>
-        </div>`
-      );
-    }
-    addPin("c", st.complainantQuote, complainY);
-    addPin("a", st.accusedQuote, accusedY);
-    (st.otherQuotes || []).forEach((oq, idx) => {
-      const dotY = complainY + (idx + 1) * 18;
-      addPin("other", oq, dotY);
-    });
+    if (layer) layer.innerHTML = "";
   }
 
   function personaAlliesTags(which) {
@@ -1023,7 +1080,7 @@
     right: 16,
     bottom: 58,
   });
-  camera.setInsetGetter(() => ({ left: 16, top: 72, right: 16, bottom: 58 }));
+  camera.setInsetGetter(() => getCameraInsets());
 
   let stepIndex = 0;
   let viewMode = parseViewFromUrl();
@@ -1049,6 +1106,8 @@
       renderMapGraphics(v, true, frustrationStageForStep(step));
       refreshStagePanelNarrative(step, false);
       syncPersonaGauges(step);
+      syncBottomBarTitle(step);
+      if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
       return;
     }
     if (!animate || reduced) {
@@ -1057,14 +1116,16 @@
       syncInterventionLeaders();
       if (stagePanelMode === "stage") syncStagePanel(step);
       else refreshStagePanelNarrative(step, false);
-      syncQuotePins(step.stage != null ? step.stage : -1);
+      syncQuotePins();
       syncPersonaGauges(step);
       syncPersonaPinboard(step);
       alignPersonaPinboard(step);
+      syncBottomBarTitle(step);
+      if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
       return;
     }
     animateViewChange(fromView, v, step);
-    syncQuotePins(step.stage != null ? step.stage : -1);
+    syncQuotePins();
   }
 
   function applyContent() {
@@ -1095,6 +1156,7 @@
     app.classList.toggle("step-compare", step.id === "compare");
     app.classList.toggle("step-personas", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
+    app.classList.toggle("step-stage-days", step.stage === 2);
 
     const colorKey = document.getElementById("fr-color-key");
     if (colorKey) {
@@ -1103,7 +1165,7 @@
       colorKey.setAttribute("aria-hidden", showKey ? "false" : "true");
     }
 
-    const viewWin = detailOn ? stageViewBox(focus) : null;
+    const viewWin = detailOn ? stageViewBox(focus, getCameraInsets()) : null;
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
       const inWindow =
@@ -1138,7 +1200,7 @@
     });
     syncStagePanel(step);
     syncStageHighlight(focus);
-    syncQuotePins(detailOn ? focus : -1);
+    syncQuotePins();
 
     if (step.id === "personas") {
       openPersonaModal(["c", "a"], step);
@@ -1272,12 +1334,12 @@
     writeUrl(stepIndex, viewMode);
     const step = D.presentation[stepIndex];
     camera.stop();
-    const shot = tourShot(step);
     navLock = true;
     syncNavButtons();
-    document.getElementById("step-title").textContent = step.title;
+    syncBottomBarTitle(step);
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     applyStepLayers(step);
+    const shot = tourShot(step);
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
     const onEnd = (e) => {
       if (e >= 1) {
@@ -1285,12 +1347,16 @@
         syncNavButtons();
         syncInterventionLeaders();
         alignPersonaPinboard(step);
+        updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
       }
     };
+    if (step.stage != null) {
+      shot.box = stageViewBox(step.stage, getCameraInsets());
+    }
     camera.flyToBox(shot.box, pad, userNav ? shot.ms : 0, shot.solo, onEnd, {
       maxK: shot.maxK,
-      focusX: shot.focusX,
+      focusX: shot.focusX != null ? shot.focusX : undefined,
     });
   }
 
@@ -1436,7 +1502,14 @@
   }
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
-  window.addEventListener("resize", () => camera.resize());
+  window.addEventListener("resize", () => {
+    camera.resize();
+    updatePanelScrollFade();
+  });
+  document.getElementById("stage-panel-scroll")?.addEventListener("scroll", updatePanelScrollFade, { passive: true });
+  document.getElementById("stage-panel-overlay-body")?.addEventListener("scroll", updatePanelScrollFade, {
+    passive: true,
+  });
   window.addEventListener("popstate", () => {
     viewMode = parseViewFromUrl();
     document.getElementById("view-before").classList.toggle("on", viewMode === "before");
