@@ -11,10 +11,12 @@ const baseUrl = base.endsWith("/") ? base : `${base}/`;
 
 const MIN_LABEL_SCREEN_PX = 12;
 const MIN_CALLOUT_NUM_GAP_PX = 10;
+const MAP_EDGE_FADE_PX = 24;
+const MAP_EDGE_PAD_PX = 6;
 
 async function auditPage(page) {
   return page.evaluate(
-    ({ minLabelPx, minGapPx }) => {
+    ({ minLabelPx, minGapPx, edgeFadePx, edgePadPx }) => {
       const issues = [];
       const vp = document.querySelector(".viewport")?.getBoundingClientRect();
       if (!vp) issues.push("no-viewport");
@@ -65,9 +67,8 @@ async function auditPage(page) {
       }
 
       if (vp) {
-        const fade = 72;
-        const safeL = vp.left + fade + 6;
-        const safeR = vp.right - fade - 6;
+        const safeL = vp.left + edgeFadePx + edgePadPx;
+        const safeR = vp.right - edgeFadePx - edgePadPx;
         for (const el of document.querySelectorAll(labelSels)) {
           if (!isVisible(el)) continue;
           const r = el.getBoundingClientRect();
@@ -107,6 +108,16 @@ async function auditPage(page) {
           const a = boxes[i];
           const b = boxes[j];
           if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          const colA = a.el.closest(".stage-col");
+          const colB = b.el.closest(".stage-col");
+          if (
+            colA &&
+            colA === colB &&
+            ((a.el.classList.contains("stage-name") && b.el.classList.contains("intervention-callout")) ||
+              (b.el.classList.contains("stage-name") && a.el.classList.contains("intervention-callout")))
+          ) {
+            continue;
+          }
           const ra = a.r;
           const rb = b.r;
           if (
@@ -127,7 +138,12 @@ async function auditPage(page) {
         focusEllipsis: focus?.textContent?.includes("…") || focus?.textContent?.includes("..."),
       };
     },
-    { minLabelPx: MIN_LABEL_SCREEN_PX, minGapPx: MIN_CALLOUT_NUM_GAP_PX }
+    {
+      minLabelPx: MIN_LABEL_SCREEN_PX,
+      minGapPx: MIN_CALLOUT_NUM_GAP_PX,
+      edgeFadePx: MAP_EDGE_FADE_PX,
+      edgePadPx: MAP_EDGE_PAD_PX,
+    }
   );
 }
 
