@@ -203,7 +203,8 @@ body::after {
   opacity: 0.55;
 }
 
-.app.step-stage-focus .stage-col.dim {
+.app.step-stage-focus .stage-col.dim,
+.app.step-stage-focus .stage-col.col-clipped {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
@@ -337,7 +338,7 @@ body::after {
 
 .app.step-overview .stage-name,
 .app.step-compare .stage-name {
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1.1;
   background: transparent;
   box-shadow: none;
@@ -383,10 +384,14 @@ body::after {
 
 
 .app.step-personas .persona-sketch,
-.app.step-overview .persona-sketch,
 .app.step-compare .persona-sketch {
   height: 216px;
   max-width: 118px;
+}
+
+.app.step-overview .persona-sketch {
+  height: 150px;
+  max-width: 96px;
 }
 
 .app.step-personas .lane-name,
@@ -409,20 +414,19 @@ body::after {
   font-size: 30px;
 }
 
-.app.step-stage-focus .stage-col .stage-num {
-  font-size: 16px;
+.app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .stage-num {
+  font-size: 26px;
 }
 
-.app.step-stage-focus .stage-col.stage-current .stage-num {
-  font-size: 18px;
+.app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout {
+  font-size: 22px;
+  padding: 9px 12px;
+  max-width: 280px;
 }
 
-.app.step-stage-focus .stage-col .intervention-callout {
-  font-size: 14px;
-}
-
-.app.step-stage-focus .stage-col.stage-current .intervention-callout {
-  font-size: 15px;
+.app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout.intervention-stack {
+  font-size: 20px;
+  line-height: 1.2;
 }
 
 .app.step-stage-focus .persona-sketch {
@@ -855,7 +859,7 @@ body::after {
 }
 
 .app.step-overview .fg-track {
-  height: 80px;
+  height: 110px;
 }
 
 .app.step-stage-focus #fr-layer .fr-dot:not(.fr-dot-dim) {
@@ -1511,7 +1515,7 @@ body::after {
   opacity: 1 !important;
 }
 
-.app.step-stage-days .persona-pinboard .fr-gauge {
+.app.step-personas .persona-rail .fr-gauge {
   display: none;
 }
 

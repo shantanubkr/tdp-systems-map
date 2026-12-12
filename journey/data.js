@@ -1095,5 +1095,58 @@ window.JOURNEY_DATA = {
     6,
     7
   ],
+  "stageAfterPanel": [
+    null,
+    {
+      "whatHappens": "The complainant's advocate sends a written demand notice with the First Step pack so the accused can see options during the 15 days.",
+      "afterLine": "The notice carries plain language, the Settlement Companion, a cost of delay sheet and a way to reply."
+    },
+    null,
+    {
+      "whatHappens": "A mediator or Lok Adalat helps both sides talk and agree. Nobody is forced into it. Both sides have to want it.",
+      "afterLine": "After a reply in the 15 days, the complainant's lawyer can refer both sides to a mediator or a Lok Adalat date.",
+      "people": [
+        "Mediator",
+        "Complainant's advocate",
+        "Accused's advocate",
+        "Complainant",
+        "Accused"
+      ]
+    },
+    {
+      "whatHappens": "Both sides agree on a written settlement, often with instalments. If a case already exists, the court records it or a Lok Adalat gives an award. Each instalment can get a reminder.",
+      "afterLine": "Both sides can reach it inside the 15 days, before a complaint is filed.",
+      "people": [
+        "Complainant",
+        "Accused",
+        "Complainant's advocate",
+        "Accused's advocate"
+      ]
+    },
+    {
+      "whatHappens": "If both sides already settled on the First Step path, the accused does not need to appear in court for bail on a summons that is not sent.",
+      "afterLine": "This step is not needed when the dispute was settled earlier.",
+      "people": [
+        "Complainant",
+        "Accused"
+      ]
+    },
+    {
+      "whatHappens": "If the case settled early, the matter does not go through repeated hearing dates.",
+      "afterLine": "This step is not needed when the dispute was settled earlier.",
+      "people": [
+        "Complainant",
+        "Accused"
+      ]
+    },
+    {
+      "whatHappens": "If the case settled early, there is no final judgment or late settlement at this stage.",
+      "afterLine": "This step is not needed when the dispute was settled earlier.",
+      "people": [
+        "Complainant",
+        "Accused"
+      ]
+    }
+  ],
   "iconCredit": "Icons: Freehand free icons by Streamline, CC BY 4.0, recoloured. Gavel and handcuffs icons by Lorc, game-icons.net, CC BY 3.0."
 };
