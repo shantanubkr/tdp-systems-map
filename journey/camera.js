@@ -9,20 +9,31 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   let anim = 0;
   let hold = null;
   let onTick = null;
+  let insetFn = null;
+
+  function getInset() {
+    const ins = insetFn ? insetFn() : inset || {};
+    return {
+      left: ins.left ?? 0,
+      top: ins.top ?? 0,
+      right: ins.right ?? 0,
+      bottom: ins.bottom ?? 0,
+    };
+  }
 
   function view() {
     const r = rootEl.getBoundingClientRect();
-    const ins = inset || {};
-    const L = ins.left ?? 0;
-    const T = ins.top ?? 0;
-    const R = ins.right ?? 0;
-    const B = ins.bottom ?? 0;
+    const ins = getInset();
     return {
-      vw: Math.max(80, r.width - L - R),
-      vh: Math.max(80, r.height - T - B),
-      L,
-      T,
+      vw: Math.max(80, r.width - ins.left - ins.right),
+      vh: Math.max(80, r.height - ins.top - ins.bottom),
+      L: ins.left,
+      T: ins.top,
     };
+  }
+
+  function setInsetGetter(fn) {
+    insetFn = fn;
   }
 
   function scaleFor(box, pad) {
@@ -33,13 +44,14 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     );
   }
 
-  function targetForBox(box, k) {
+  function targetForBox(box, k, focusX) {
     const { L, T, vw, vh } = view();
-    return {
-      k,
-      x: L + vw / 2 - (box.x + box.w / 2) * k,
-      y: T + vh / 2 - (box.y + box.h / 2) * k,
-    };
+    let x = L + vw / 2 - (box.x + box.w / 2) * k;
+    const y = T + vh / 2 - (box.y + box.h / 2) * k;
+    if (focusX != null) {
+      x = L + vw * 0.34 - focusX * k;
+    }
+    return { k, x, y };
   }
 
   function targetForPoint(cx, cy, k) {
@@ -96,13 +108,22 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     anim = requestAnimationFrame(step);
   }
 
-  function flyToBox(box, pad, ms, solo, tick) {
-    hold = { mode: "box", box, pad, solo: !!solo };
-    const k = clampScale(scaleFor(box, pad ?? DEFAULT_PAD), solo);
-    flyTo(targetForBox(box, k), ms, tick);
+  function flyToBox(box, pad, ms, solo, tick, options) {
+    const opt = options || {};
+    hold = {
+      mode: "box",
+      box,
+      pad: pad ?? DEFAULT_PAD,
+      solo: !!solo,
+      maxK: opt.maxK,
+      focusX: opt.focusX,
+    };
+    let k = scaleFor(box, hold.pad);
+    if (hold.maxK != null) k = Math.min(k, hold.maxK);
+    k = clampScale(k, solo);
+    flyTo(targetForBox(box, k, hold.focusX), ms, tick);
   }
 
-  /** Center a world point with explicit scale (stage zoom). */
   function flyToCenter(cx, cy, k, ms, tick) {
     hold = { mode: "center", cx, cy, k };
     const kk = clampScale(k, true);
@@ -119,7 +140,10 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     if (hold.mode === "center") {
       flyToCenter(hold.cx, hold.cy, hold.k, 0);
     } else if (hold.box) {
-      flyToBox(hold.box, hold.pad, 0, hold.solo);
+      flyToBox(hold.box, hold.pad, 0, hold.solo, null, {
+        maxK: hold.maxK,
+        focusX: hold.focusX,
+      });
     }
   }
 
@@ -133,9 +157,8 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
 
   function stop() {
     cancelAnimationFrame(anim);
-    hold = null;
     onTick = null;
   }
 
-  return { flyToBox, flyToCenter, fit, resize, getState, setState, stop, view };
+  return { flyToBox, flyToCenter, fit, resize, getState, setState, stop, view, setInsetGetter };
 };

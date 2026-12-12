@@ -28,6 +28,29 @@
         </div>
       </div>
 
+      <aside id="stage-panel" class="stage-panel chrome" aria-hidden="true">
+        <header class="stage-panel-head">
+          <p id="stage-panel-kicker" class="stage-panel-kicker"></p>
+          <h2 id="stage-panel-title"></h2>
+        </header>
+        <div id="stage-panel-body" class="stage-panel-body"></div>
+        <footer class="stage-panel-foot">
+          <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
+        </footer>
+        <section id="stage-panel-overlay" class="stage-panel-overlay is-hidden" aria-hidden="true">
+          <header class="stage-panel-overlay-head">
+            <h2>What we changed</h2>
+            <button type="button" id="stage-panel-overlay-close" aria-label="Close">×</button>
+          </header>
+          <div id="stage-panel-overlay-body" class="stage-panel-overlay-body"></div>
+        </section>
+      </aside>
+
+      <div id="persona-modal" class="persona-modal is-hidden" aria-hidden="true">
+        <div class="persona-modal-backdrop" id="persona-modal-backdrop"></div>
+        <div class="persona-modal-cards" id="persona-modal-cards"></div>
+      </div>
+
       <aside id="sidebar" class="sidebar" aria-hidden="true">
         <header class="sidebar-head">
           <h2 id="sidebar-title">Details</h2>
@@ -56,7 +79,6 @@
           <button type="button" id="btn-next">Next</button>
         </div>
       </footer>
-
     </div>
 
     <script>
