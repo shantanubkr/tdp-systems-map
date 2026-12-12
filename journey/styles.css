@@ -366,6 +366,15 @@ body::after {
 .app.step-overview .stage-num,
 .app.step-compare .stage-num {
   font-size: 26px;
+  position: relative;
+  z-index: 12;
+  background: var(--cream);
+  box-shadow: 0 0 0 4px var(--cream);
+}
+
+.app.step-overview .title-slot,
+.app.step-compare .title-slot {
+  z-index: 11;
 }
 
 .app.step-overview .persona-rail .fr-gauge,

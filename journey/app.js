@@ -70,6 +70,8 @@
   const CALLOUT_GAP_SCREEN_PX = 12;
   const OVERVIEW_LABEL_SCREEN_PX = 12;
   const OVERVIEW_STICKY_SCREEN_PX = 11;
+  const OVERVIEW_GAP_NAME_ICONS_SCREEN = 10;
+  const OVERVIEW_TITLE_SLOT_MIN = 58;
   const STRIP_LABEL_MIN_SCREEN_PX = 12;
   const STRIP_FONT_MIN_SCREEN_PX = 11;
   const STRIP_FONT_MAX_SCREEN_PX = 16;
@@ -176,8 +178,10 @@
   if (stripModeForStep(step) === "stage" && layoutZoomReady()) {
     syncStageStripTypography();
     syncStageNameAndIconBaseline(step, strip);
+  } else if (stripModeForStep(step) === "overview" && layoutZoomReady()) {
+    syncOverviewStripLayout(step);
   }
-  syncInterventionLeaders(strip);
+  if (stripModeForStep(step) !== "overview") syncInterventionLeaders(strip);
   if (app.classList.contains("step-stage-focus") && layoutZoomReady()) {
     syncCalloutScreenTypography();
     syncCalloutBoxSize();
@@ -260,11 +264,112 @@
     });
   }
 
+  function syncOverviewStripLayout(step) {
+    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    if (!on || !layoutZoomReady()) return;
+    const k = layoutZoomK();
+    syncOverviewMapTypography();
+    const nameMinWorldW = STRIP_NAME_MIN_SCREEN_W_PX / k;
+    const nameMaxWorldW = Math.max(nameMinWorldW, Math.min(268, FOCUS_NAME_SCREEN_MAX_PX / k));
+    const gapNameIconsW = OVERVIEW_GAP_NAME_ICONS_SCREEN / k;
+    const gapCalloutNumW = GAP_CALLOUT_NUM_SCREEN_PX / k;
+    const cols = [...world.querySelectorAll(".stage-col")];
+    const heights = cols.map((col) => {
+      const name = col.querySelector(".stage-name");
+      if (name) {
+        name.style.minWidth = `${nameMinWorldW}px`;
+        name.style.maxWidth = `${nameMaxWorldW}px`;
+        const lineH =
+          parseFloat(getComputedStyle(name).lineHeight) ||
+          parseFloat(getComputedStyle(name).fontSize) * 1.12;
+        name.style.maxHeight = `${lineH * FOCUS_NAME_MAX_LINES}px`;
+        name.style.overflow = "visible";
+        name.style.textOverflow = "clip";
+      }
+      return measureNameBlockHeight(name, nameMaxWorldW, FOCUS_NAME_MAX_LINES);
+    });
+    const maxH = Math.max(OVERVIEW_TITLE_SLOT_MIN, ...heights);
+    const baseStrip = columnStripForMode("overview");
+    let iconsTop = baseStrip.iconsTop;
+    if (maxH > OVERVIEW_TITLE_SLOT_MIN) iconsTop += maxH - OVERVIEW_TITLE_SLOT_MIN;
+
+    cols.forEach((col, i) => {
+      const h = heights[i];
+      const slot = col.querySelector(".title-slot");
+      const num = col.querySelector(".stage-num");
+      const icons = col.querySelector(".stage-icons");
+      const nameTop = iconsTop - gapNameIconsW - h;
+      if (slot) {
+        slot.style.top = `${nameTop}px`;
+        slot.style.height = `${h}px`;
+      }
+      const numTop = nameTop - GAP_NUM_NAME - STAGE_NUM_H;
+      if (num) num.style.top = `${numTop}px`;
+      if (icons) icons.style.top = `${iconsTop}px`;
+    });
+
+    syncCalloutBoxSize();
+
+    cols.forEach((col) => {
+      const callout = col.querySelector(".intervention-callout");
+      if (!callout) return;
+      const num = col.querySelector(".stage-num");
+      if (!num) return;
+      const numTop = parseFloat(num.style.top);
+      if (!Number.isFinite(numTop)) return;
+      const inv = interventionForStage(+col.dataset.stage);
+      let ch = Math.ceil(callout.getBoundingClientRect().height / k);
+      if (!ch || ch < 4) ch = inv ? calloutHeight(inv, false) : 0;
+      if (inv) callout.style.top = `${numTop - gapCalloutNumW - ch}px`;
+    });
+
+    cols.forEach((col) => {
+      const callout = col.querySelector(".intervention-callout");
+      const num = col.querySelector(".stage-num");
+      if (!callout || !num) return;
+      const cr = callout.getBoundingClientRect();
+      const nr = num.getBoundingClientRect();
+      if (cr.height < 2 || nr.height < 2) return;
+      const deficit = GAP_CALLOUT_NUM_SCREEN_PX - (nr.top - cr.bottom);
+      if (deficit > 0.5) {
+        const top = parseFloat(callout.style.top) || 0;
+        callout.style.top = `${top - deficit / k}px`;
+      }
+    });
+
+    syncInterventionLeaders();
+    syncPathStripToIconRow();
+    syncStageSpineToIconRow();
+  }
+
+  let overviewLayoutToken = 0;
+  function scheduleOverviewLayout() {
+    if (!app.classList.contains("step-overview") && !app.classList.contains("step-compare")) return;
+    const token = ++overviewLayoutToken;
+    const run = () => {
+      if (token !== overviewLayoutToken) return;
+      syncOverviewStripLayout(D.presentation[stepIndex]);
+    };
+    run();
+    requestAnimationFrame(run);
+    requestAnimationFrame(() => requestAnimationFrame(run));
+    for (const ms of [50, 150, 320]) window.setTimeout(run, ms);
+  }
+
+  function mapStripLayoutActive() {
+    return (
+      app.classList.contains("step-stage-focus") ||
+      app.classList.contains("step-overview") ||
+      app.classList.contains("step-compare")
+    );
+  }
+
   function syncCalloutBoxSize() {
-    if (!app.classList.contains("step-stage-focus")) return;
+    if (!mapStripLayoutActive()) return;
     const k = layoutZoomK();
     const padWorld = CALLOUT_PAD_PX / k;
-    world.querySelectorAll(".intervention-callout:not(.callout-hidden)").forEach((co) => {
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      if (co.classList.contains("callout-hidden")) return;
       co.style.setProperty("padding", `${padWorld}px`);
       co.style.width = "auto";
       co.style.minWidth = "0";
@@ -535,10 +640,15 @@
     const strips = world.querySelectorAll(".path-strip");
     if (!strips.length) return;
     let y = stripY;
-    if (app.classList.contains("step-stage-focus")) {
+    const stripOn =
+      app.classList.contains("step-stage-focus") ||
+      app.classList.contains("step-overview") ||
+      app.classList.contains("step-compare");
+    if (stripOn) {
       const icons =
         world.querySelector(".stage-col.stage-current .stage-icons") ||
-        world.querySelector(".stage-col:not(.col-clipped) .stage-icons");
+        world.querySelector(".stage-col:not(.col-clipped) .stage-icons") ||
+        world.querySelector(".stage-col .stage-icons");
       if (icons) {
         const top = parseFloat(icons.style.top);
         if (Number.isFinite(top)) y = top + ICON_SLOT_H / 2;
@@ -551,7 +661,13 @@
   }
 
   function syncStageSpineToIconRow() {
-    if (!app.classList.contains("step-stage-focus")) return;
+    if (
+      !app.classList.contains("step-stage-focus") &&
+      !app.classList.contains("step-overview") &&
+      !app.classList.contains("step-compare")
+    ) {
+      return;
+    }
     world.querySelectorAll("#spine-layer .stage-spine").forEach((line) => {
       const i = +line.dataset.stage;
       if (!Number.isFinite(i)) return;
@@ -793,9 +909,12 @@
       }
     });
     if (!app.classList.contains("step-stage-focus")) {
-      clearStageStripTypography();
-      syncOverviewMapTypography();
-      syncPathStripToIconRow();
+      if (app.classList.contains("step-overview") || app.classList.contains("step-compare")) {
+        if (layoutZoomReady()) syncOverviewStripLayout(D.presentation[stepIndex]);
+        else scheduleOverviewLayout();
+      } else {
+        clearStageStripTypography();
+      }
       return;
     }
     if (!layoutZoomReady()) return;
@@ -936,10 +1055,23 @@
       stripOpt ||
       columnStripForMode(stripModeForStep(D.presentation[stepIndex]));
     let html = "";
+    const k = layoutZoomK();
     INTERVENTIONS.forEach((inv) => {
+      const col = world.querySelector(`.stage-col[data-stage="${inv.stage}"]`);
+      const callout = col?.querySelector(".intervention-callout");
+      const num = col?.querySelector(".stage-num");
+      const sx = STAGE_X[inv.stage];
+      if (callout && num && mapStripLayoutActive()) {
+        const numTop = parseFloat(num.style.top);
+        const calloutTop = parseFloat(callout.style.top);
+        if (Number.isFinite(numTop) && Number.isFinite(calloutTop)) {
+          const calloutBottom = calloutTop + callout.getBoundingClientRect().height / k;
+          html += `<line class="inv-leader-line" x1="${sx}" y1="${calloutBottom + 3}" x2="${sx}" y2="${numTop - 5}" stroke="${INK}" stroke-width="1.1"/>`;
+          return;
+        }
+      }
       const L = stageStackLayout(inv.stage, strip);
       if (L.calloutTop == null) return;
-      const sx = STAGE_X[inv.stage];
       const calloutBottom = L.calloutTop + calloutHeight(inv);
       html += `<line class="inv-leader-line" x1="${sx}" y1="${calloutBottom + 3}" x2="${sx}" y2="${L.numTop - 5}" stroke="${INK}" stroke-width="1.1"/>`;
     });
@@ -1392,7 +1524,8 @@
     }
     syncInterventionLeaders();
     if (app.classList.contains("step-overview") || app.classList.contains("step-compare")) {
-      syncOverviewMapTypography();
+      if (layoutZoomReady()) syncOverviewStripLayout(D.presentation[stepIndex]);
+      else scheduleOverviewLayout();
     }
   }
 
@@ -2327,8 +2460,7 @@
           scheduleStageLabelLayout();
         } else {
           syncOverviewPersonaScale();
-          syncOverviewMapTypography();
-          syncPathStripToIconRow();
+          scheduleOverviewLayout();
         }
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
@@ -2525,8 +2657,7 @@
       scheduleStageLabelLayout();
     } else {
       syncOverviewPersonaScale();
-      syncOverviewMapTypography();
-      syncPathStripToIconRow();
+      scheduleOverviewLayout();
     }
     updatePanelScrollFade();
   });
