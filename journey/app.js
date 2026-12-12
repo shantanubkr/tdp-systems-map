@@ -402,7 +402,7 @@
     const minLeft = personaRailScreenRight() + PERSONA_CONTENT_GAP_PX;
     let contentL = leftmostMapGraphicScreenLeft();
     let guard = 0;
-  while (contentL < minLeft - 0.5 && guard < 6) {
+    while (contentL < minLeft - 0.5 && guard < 6) {
       const deficit = minLeft - contentL;
       const st = camera.getState();
       camera.setState({ ...st, x: st.x + deficit });
