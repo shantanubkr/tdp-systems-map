@@ -310,13 +310,23 @@
     const margin = MAP_EDGE_FADE_PX + 14;
     const minL = vp.left + margin;
     const maxR = vp.right - margin;
+    const k = Math.max(0.08, camera.getState().k);
+    const minCalloutScreenPx = 12;
     world.querySelectorAll(".intervention-callout").forEach((callout) => {
       const col = callout.closest(".stage-col");
       callout.classList.remove("callout-hidden", "callout-nudge-left", "callout-nudge-right");
       callout.style.removeProperty("--callout-nudge");
+      callout.style.removeProperty("font-size");
       if (!col || col.classList.contains("col-clipped")) {
         callout.classList.add("callout-hidden");
         return;
+      }
+      if (col.classList.contains("dim")) {
+        const baseFs = parseFloat(getComputedStyle(callout).fontSize) || 16;
+        const screenFs = baseFs * k;
+        if (screenFs < minCalloutScreenPx) {
+          callout.style.fontSize = `${minCalloutScreenPx / k}px`;
+        }
       }
       let r = callout.getBoundingClientRect();
       if (r.width < 4) return;
@@ -335,6 +345,30 @@
         callout.classList.add("callout-hidden");
       }
     });
+    const visible = [...world.querySelectorAll(".intervention-callout:not(.callout-hidden)")];
+    for (let i = 0; i < visible.length; i++) {
+      for (let j = i + 1; j < visible.length; j++) {
+        const a = visible[i].getBoundingClientRect();
+        const b = visible[j].getBoundingClientRect();
+        if (a.width < 4 || b.width < 4) continue;
+        if (rectsOverlap(a, b)) {
+          const order =
+            (+visible[i].closest(".stage-col")?.dataset.stage || 0) <
+            (+visible[j].closest(".stage-col")?.dataset.stage || 0)
+              ? [visible[i], visible[j]]
+              : [visible[j], visible[i]];
+          const [leftC, rightC] = order;
+          const gap = leftC.getBoundingClientRect().right - rightC.getBoundingClientRect().left;
+          if (gap < minCalloutScreenPx) {
+            const nudge = Math.ceil((minCalloutScreenPx - gap) / 2 + 2);
+            leftC.style.setProperty("--callout-nudge", `${nudge}px`);
+            leftC.classList.add("callout-nudge-left");
+            rightC.style.setProperty("--callout-nudge", `${nudge}px`);
+            rightC.classList.add("callout-nudge-right");
+          }
+        }
+      }
+    }
   }
 
   function syncPersonaPinboard(step) {
@@ -928,10 +962,12 @@
     });
 
     const cam0 = camera.getState();
-    let camY1 = cam0.y;
-    if (step.stage != null) {
-      camY1 = stageCameraY(step.stage, toView, cam0.k, cam0.x);
-    }
+    const camFinalY =
+      step.stage != null ? stageCameraY(step.stage, toView, cam0.k, cam0.x) : cam0.y;
+    const jagToEnd = toView === "before" ? 1 : 0;
+    const jagFromEnd = toView === "before" ? 0 : 1;
+    const ghostJagToEnd = toView === "before" ? 0 : 1;
+    const ghostJagFromEnd = toView === "before" ? 1 : 0;
 
     function stepFrame(now) {
       const u = Math.min(1, (now - t0) / dur);
@@ -961,7 +997,7 @@
       const si = frustrationStageForStep(step);
       syncMorphGauges(si, vc, va, e);
       if (step.stage != null) {
-        const y = cam0.y + (camY1 - cam0.y) * e;
+        const y = cam0.y + (camFinalY - cam0.y) * e;
         camera.setState({ k: cam0.k, x: cam0.x, y });
         alignPersonaPinboardToLanes(step, toView, vc, va);
         enforcePersonaContentGap();
@@ -970,13 +1006,27 @@
         morphAnim = requestAnimationFrame(stepFrame);
       } else {
         app.classList.remove("view-morphing");
+        camera.setState({ k: cam0.k, x: cam0.x, y: camFinalY });
+        renderMorphFrame(
+          toC,
+          toA,
+          jagToEnd,
+          jagFromEnd,
+          ghostEndC,
+          ghostEndA,
+          ghostJagToEnd,
+          ghostJagFromEnd,
+          "fr-main-c",
+          "fr-main-a"
+        );
         applyContent();
         renderMapGraphics(toView, false, focusStage);
+        syncInterventionLeaders();
         syncPersonaGauges(step);
         syncBottomBarTitle(step);
         if (stagePanelMode === "stage" && step.stage != null) {
           syncPanelHead(step.stage);
-          refreshStagePanelContent(step, !prefersReducedMotion());
+          refreshStagePanelContent(step, false);
         }
         if (step.stage != null) {
           syncStageColumnsInView();
@@ -1490,8 +1540,8 @@
       syncBottomBarTitle(step);
       if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
       if (step.stage != null) {
-        refineStageCameraVert(step.stage);
         syncStageColumnsInView();
+        enforcePersonaContentGap();
       }
       return;
     }
@@ -1932,7 +1982,6 @@
     camera.resize();
     const step = D.presentation[stepIndex];
     if (step.stage != null) {
-      refineStageCameraVert(step.stage);
       syncStageColumnsInView();
       alignPersonaPinboard(step);
       enforcePersonaContentGap();
