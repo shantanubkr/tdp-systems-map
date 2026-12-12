@@ -78,16 +78,19 @@ body::after {
 .persona-pinboard {
   position: absolute;
   left: 0;
-  top: 0;
+  top: 52px;
   bottom: 0;
   width: var(--persona-pin-w);
   z-index: 17;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  padding: 72px 6px 64px;
   pointer-events: none;
-  background: linear-gradient(90deg, var(--cream) 72%, #fef0d500);
+  background: var(--cream);
+  border-right: 1px solid #4700081c;
+}
+
+.persona-pinboard .pin-persona {
+  position: absolute;
+  left: 8px;
+  width: calc(100% - 12px);
 }
 
 .persona-pinboard.is-hidden {
@@ -298,13 +301,37 @@ body::after {
 
 .app.step-overview .stage-name,
 .app.step-compare .stage-name {
-  font-size: 38px;
+  font-size: 28px;
   line-height: 1.1;
+  background: transparent;
+  box-shadow: none;
 }
 
 .app.step-overview .stage-num,
 .app.step-compare .stage-num {
-  font-size: 36px;
+  font-size: 26px;
+}
+
+.app.step-overview .persona-rail .fr-gauge,
+.app.step-compare .persona-rail .fr-gauge {
+  display: none;
+}
+
+.app.step-overview .intervention-callout,
+.app.step-compare .intervention-callout {
+  font-size: 22px;
+  padding: 6px 10px;
+  max-width: 248px;
+}
+
+.app.step-overview .intervention-stack .callout-detail,
+.app.step-compare .intervention-stack .callout-detail {
+  display: none;
+}
+
+.app.step-overview .intervention-stack .callout-short,
+.app.step-compare .intervention-stack .callout-short {
+  display: block;
 }
 
 .app.view-after.step-overview .stage-col.grey-stage .stage-name,
@@ -804,15 +831,34 @@ body::after {
   text-align: left;
 }
 
-.app.step-overview .intervention-callout,
-.app.step-compare .intervention-callout {
-  font-size: 34px;
-  padding: 10px 14px;
+.intervention-callout .callout-short {
+  display: none;
 }
 
-.app.step-overview .intervention-stack,
-.app.step-compare .intervention-stack {
-  max-width: 360px;
+.stage-col .stage-num {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  text-align: center;
+  z-index: 19;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.stage-col .intervention-callout {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%) rotate(-1deg);
+  z-index: 18;
+  max-width: 262px;
+  overflow: visible;
+}
+
+.app.step-stage-focus .stage-name {
+  background: transparent;
+  box-shadow: none;
 }
 
 .intervention-stack .callout-label + .callout-label {
@@ -1123,7 +1169,7 @@ body::after {
 .stage-num {
   display: block;
   font-family: var(--head);
-  font-size: 36px;
+  font-size: 18px;
   font-weight: 700;
   text-align: center;
   color: var(--ink2);
@@ -1141,26 +1187,51 @@ body::after {
 }
 
 .jump-nav {
-  top: 12px;
+  top: 10px;
   left: 12px;
-  right: 12px;
+  right: 168px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
   pointer-events: auto;
+  overflow: visible;
+  z-index: 60;
+}
+
+.app.step-stage-focus .jump-nav {
+  left: calc(var(--persona-pin-w) + 10px);
 }
 
 .jump-chip {
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 6px 12px;
+  padding: 5px 9px;
   border-radius: 999px;
   border: 2px solid var(--ink);
   background: var(--cream);
   color: var(--ink);
   cursor: pointer;
   box-shadow: var(--shadow);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 1320px) {
+  .jump-nav {
+    gap: 4px;
+    right: 12px;
+  }
+
+  .jump-chip {
+    font-size: 10px;
+    padding: 4px 7px;
+  }
+
+  .app.stage-panel-open .logo-chip {
+    display: none;
+  }
 }
 
 .jump-chip.on {
@@ -1183,13 +1254,7 @@ body::after {
 }
 
 .app.stage-panel-open .logo-chip {
-  right: calc(var(--stage-panel-w) + 18px);
-}
-
-@media (max-width: 1280px) {
-  .app.stage-panel-open .logo-chip {
-    display: none;
-  }
+  display: none;
 }
 
 .logo-chip img {
@@ -1244,18 +1309,44 @@ body::after {
 }
 
 .bottom-bar .view-toggle {
-  position: static;
+  position: relative;
   transform: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   padding: 3px;
   border-radius: 999px;
   border: 2px solid var(--ink);
   background: var(--cream);
   box-shadow: var(--shadow);
   justify-self: center;
+  min-width: 168px;
+}
+
+.view-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 4px);
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: var(--ink);
+  transition: transform 0.38s ease;
+  z-index: 0;
+}
+
+.app.view-after .view-toggle-thumb {
+  transform: translateX(calc(100% + 4px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-toggle-thumb {
+    transition: none;
+  }
 }
 
 .view-btn {
+  position: relative;
+  z-index: 1;
   font-family: var(--sans);
   font-size: 13px;
   font-weight: 600;
@@ -1268,8 +1359,95 @@ body::after {
 }
 
 .view-btn.on {
-  background: var(--ink);
+  background: transparent;
   color: var(--cream);
+}
+
+.intervention-callout {
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+
+.app.view-before .intervention-callout {
+  opacity: 0.4;
+  transform: translateX(-50%) scale(0.96);
+}
+
+.app.view-after .intervention-callout {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intervention-callout {
+    transition: none;
+  }
+}
+
+.stage-col.stage-view-animate .stage-name,
+.stage-col.stage-view-animate .stage-icons {
+  animation: stageViewSwap 0.58s ease-in-out var(--stagger, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-col.stage-view-animate .stage-name,
+  .stage-col.stage-view-animate .stage-icons {
+    animation: none;
+  }
+}
+
+@keyframes stageViewSwap {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel-back {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 0 0 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.panel-back:hover {
+  text-decoration: underline;
+}
+
+.narrative-line.narrative-fade {
+  animation: narrativeFade 0.65s ease;
+}
+
+@keyframes narrativeFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.stage-panel-body .panel-quote {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+}
+
+.stage-panel-body .panel-quote.complainant {
+  background: var(--peach);
+}
+
+.stage-panel-body .panel-quote.accused {
+  background: var(--lav);
 }
 
 .bar-nav {

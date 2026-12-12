@@ -17,6 +17,8 @@
   const ICON_SLOT_H = 50;
   const STAGE_PANEL_W = 388;
   const NEIGHBOR_PEEK = 0.35;
+  const STAGE_GAP = 8;
+  const STAGE_NUM_H = 20;
 
   const bodyTop = MAP_TOP + PANEL_INSET + 2;
   const gap = 12;
@@ -52,25 +54,44 @@
 
   const PERSONA_PINBOARD_W = 268;
 
+  function interventionForStage(i) {
+    return INTERVENTIONS.find((inv) => inv.stage === i);
+  }
+
+  function calloutHeight(inv) {
+    if (!inv) return 0;
+    return inv.stack ? 76 : 32;
+  }
+
+  function stageStackLayout(i) {
+    const inv = interventionForStage(i);
+    const titleTop = pathTop;
+    const numTop = titleTop - STAGE_GAP - STAGE_NUM_H;
+    const calloutTop = inv != null ? numTop - STAGE_GAP - calloutHeight(inv) : null;
+    const iconsTop = iconsSlotTop;
+    const iconsBottom = iconsTop + ICON_SLOT_H;
+    const stackTop = calloutTop != null ? calloutTop : numTop;
+    return { inv, titleTop, numTop, calloutTop, iconsTop, iconsBottom, stackTop };
+  }
+
   function stageViewBox(focus) {
+    const pad = 14;
     const mapW = 780;
-    const mapH = 760;
-    const pad = 10;
-    const targetK = 0.76;
+    const mapVH = 770;
+    const y = bodyTop - 52;
+    const h = aBand.bottom - y + 62;
     let r = STAGE_VIEW_NEIGHBORS;
     let i0 = 0;
     let i1 = STAGE_N - 1;
     let x = 0;
     let w = MAP_W;
-    const y = Math.max(MAP_TOP, pathTop - 32);
-    const h = aBand.bottom - y + 40;
     for (; r >= 1; r--) {
       i0 = Math.max(0, focus - r);
       i1 = Math.min(STAGE_N - 1, focus + r);
       x = Math.max(0, STAGE_X[i0] - COL_W / 2 - 12);
       w = STAGE_X[i1] + COL_W / 2 + 36 - x;
-      const kEst = Math.min((mapW - pad * 2) / w, (mapH - pad * 2) / h);
-      if (kEst >= targetK) break;
+      const kEst = Math.min((mapW - pad * 2) / w, (mapVH - pad * 2) / h);
+      if (kEst >= 0.72) break;
     }
     if (r < 1) {
       r = 1;
@@ -109,6 +130,43 @@
     board.querySelectorAll(".pin-hit").forEach((btn) => {
       btn.addEventListener("click", () => openPersonaModal(btn.dataset.which, step));
     });
+    requestAnimationFrame(() => alignPersonaPinboard(step));
+  }
+
+  function alignPersonaPinboard(step) {
+    const board = document.getElementById("persona-pinboard");
+    if (!board || board.classList.contains("is-hidden")) return;
+    const si = step.stage != null ? step.stage : frustrationStageForStep(step);
+    ["c", "a"].forEach((w) => {
+      const pin = board.querySelector(`.pin-persona[data-which="${w}"]`);
+      const dot = world.querySelector(
+        `#fr-layer .fr-dot[data-stage="${si}"][data-which="${w}"]`
+      );
+      if (!pin || !dot) return;
+      const dr = dot.getBoundingClientRect();
+      const br = board.getBoundingClientRect();
+      pin.style.position = "absolute";
+      pin.style.left = "8px";
+      pin.style.top = `${dr.top + dr.height / 2 - br.top - pin.offsetHeight / 2}px`;
+    });
+  }
+
+  function syncInterventionLeaders() {
+    const svg = document.getElementById("intervention-leaders");
+    if (!svg) return;
+    let html = "";
+    INTERVENTIONS.forEach((inv) => {
+      const L = stageStackLayout(inv.stage);
+      if (L.calloutTop == null) return;
+      const sx = STAGE_X[inv.stage];
+      const calloutBottom = L.calloutTop + calloutHeight(inv);
+      html += `<line class="inv-leader-line" x1="${sx}" y1="${calloutBottom + 3}" x2="${sx}" y2="${L.numTop - 5}" stroke="${INK}" stroke-width="1.1"/>`;
+    });
+    svg.innerHTML = html;
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   function mulberry32(a) {
@@ -373,31 +431,7 @@
     }
     s += personaRail("c") + personaRail("a");
 
-    function interventionGeom(inv) {
-      const sx = STAGE_X[inv.stage];
-      const anchorY = iconsSlotTop + ICON_SLOT_H / 2;
-      if (inv.stack) {
-        const top = iconsSlotTop - 112;
-        const left = sx - 98;
-        const h = 96;
-        return { sx, anchorY, left, top, anchorX: left + 84, anchorY2: top + h * 0.55 };
-      }
-      const top = iconsSlotTop - 56;
-      const left = sx - 84;
-      return { sx, anchorY, left, top, anchorX: left + 72, anchorY2: top + 18 };
-    }
-    s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true">`;
-    INTERVENTIONS.forEach((inv) => {
-      const g = interventionGeom(inv);
-      s += `<line class="inv-leader-line" x1="${g.sx}" y1="${g.anchorY}" x2="${g.anchorX}" y2="${g.anchorY2}" stroke="${INK}" stroke-width="1.2"/>`;
-    });
-    s += `</svg>`;
-    INTERVENTIONS.forEach((inv) => {
-      const g = interventionGeom(inv);
-      const labels = inv.lines.map((ln) => `<span class="callout-label">${esc(ln)}</span>`).join("");
-      const aria = inv.lines.join(", ");
-      s += `<button type="button" class="intervention-callout${inv.stack ? " intervention-stack" : ""}" data-stage="${inv.stage}" style="left:${g.left}px;top:${g.top}px" aria-label="${esc(aria)}">${labels}</button>`;
-    });
+    s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true" id="intervention-leaders"></svg>`;
     s += `<div id="stage-highlight" class="stage-highlight is-hidden"></div>`;
     s += `<div id="quote-pin-layer" class="quote-pin-layer"></div>`;
 
@@ -413,10 +447,22 @@
       const left = STAGE_X[i] - COL_W / 2;
       const iconArts = iconsForStage(i, "before");
       const icons = renderIconButtons(i, iconArts);
+      const L = stageStackLayout(i);
+      const inv = L.inv;
+      let calloutHtml = "";
+      if (inv) {
+        const short = inv.stack ? `<span class="callout-short">3 tools</span>` : "";
+        const detail = inv.stack
+          ? inv.lines.map((ln) => `<span class="callout-label callout-detail">${esc(ln)}</span>`).join("")
+          : `<span class="callout-label callout-detail">${esc(inv.lines[0])}</span>`;
+        const aria = inv.stack ? inv.lines.join(", ") : inv.lines[0];
+        calloutHtml = `<button type="button" class="intervention-callout${inv.stack ? " intervention-stack" : ""}" data-stage="${i}" style="top:${L.calloutTop}px" aria-label="${esc(aria)}">${short}${detail}</button>`;
+      }
 
       s += `<div class="stage-col" data-stage="${i}" style="left:${left}px;top:${MAP_TOP}px;height:${MAP_H - MAP_TOP}px">
+        ${calloutHtml}
+        <span class="stage-num" style="top:${L.numTop}px">${i + 1}</span>
         <div class="title-slot" style="top:${pathTop}px;height:${TITLE_SLOT_H}px">
-          <span class="stage-num">${i + 1}</span>
           <h3 class="stage-name">${stageTitle(st.name)}</h3>
         </div>
         <div class="stage-icons icons-row" style="top:${iconsSlotTop}px;height:${ICON_SLOT_H}px">${icons}</div>
@@ -492,17 +538,22 @@
       const spineViews = compare ? ["before", "after"] : [view === "after" ? "after" : "before"];
       let spines = "";
       for (let i = 0; i < STAGE_N; i++) {
+        const L = stageStackLayout(i);
+        const upperEnd = L.stackTop - 6;
+        const lowerStart = L.iconsBottom + 6;
         spineViews.forEach((vk) => {
           const cy = valueToY(cBand, frustrationVals("c", vk)[i]);
           const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
           const isAfter = vk === "after";
           const op = compare ? (isAfter ? 0.38 : 0.52) : 0.48;
           const dash = compare && isAfter ? ' stroke-dasharray="5 4"' : "";
-          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
+          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
+          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
         });
       }
       spineLayer.innerHTML = spines;
     }
+    syncInterventionLeaders();
   }
 
   function syncPersonaGauges(step) {
@@ -519,46 +570,131 @@
   }
 
   let morphAnim = 0;
-  function morphView(toView) {
+  let stagePanelMode = "stage";
+
+  function easeInOut(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  function blendLanePts(smoothPts, jaggedPts, jagAmt) {
+    return smoothPts.map((p, i) => ({
+      x: p.x,
+      y: p.y + ((jaggedPts[i]?.y ?? p.y) - p.y) * jagAmt,
+    }));
+  }
+
+  function renderMorphFrame(vc, va, jagC, jagA, clsC, clsA) {
+    const pcS = lanePts(vc, cBand, false, "c");
+    const pcJ = lanePts(vc, cBand, true, "c");
+    const paS = lanePts(va, aBand, false, "a");
+    const paJ = lanePts(va, aBand, true, "a");
+    const pc = blendLanePts(pcS, pcJ, jagC);
+    const pa = blendLanePts(paS, paJ, jagA);
+    const layer = document.getElementById("fr-layer");
+    if (!layer) return;
+    let html = coloredSegments(pc, vc, clsC, jagC > 0.5, false);
+    html += coloredSegments(pa, va, clsA, jagA > 0.5, false);
+    vc.forEach((v, i) => {
+      html += `<circle class="fr-dot fr-main-c-dot" data-stage="${i}" data-which="c" cx="${STAGE_X[i]}" cy="${valueToY(cBand, v)}" r="7" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
+    });
+    va.forEach((v, i) => {
+      html += `<circle class="fr-dot fr-main-a-dot" data-stage="${i}" data-which="a" cx="${STAGE_X[i]}" cy="${valueToY(aBand, v)}" r="7" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
+    });
+    layer.innerHTML = html;
+    syncInterventionLeaders();
+    const step = D.presentation[stepIndex];
+    const focus = step.stage != null ? step.stage : -1;
+    if (focus >= 0) {
+      layer.querySelectorAll(".fr-dot").forEach((d) => {
+        d.classList.toggle("fr-dot-dim", +d.dataset.stage !== focus);
+      });
+    }
+  }
+
+  function stageContentDiffers(i, fromV, toV) {
+    return (
+      stageLabel(i, fromV) !== stageLabel(i, toV) ||
+      JSON.stringify(iconsForStage(i, fromV).map((a) => a.icon)) !==
+        JSON.stringify(iconsForStage(i, toV).map((a) => a.icon))
+    );
+  }
+
+  function animateViewChange(fromView, toView, step) {
     cancelAnimationFrame(morphAnim);
-    const fromC = frustrationVals("c", viewMode);
-    const fromA = frustrationVals("a", viewMode);
+    app.classList.add("view-morphing");
+    const fromC = frustrationVals("c", fromView);
+    const fromA = frustrationVals("a", fromView);
     const toC = frustrationVals("c", toView);
     const toA = frustrationVals("a", toView);
-    const dur = 420;
+    const dur = 820;
     const t0 = performance.now();
-    const bandC = cBand;
-    const bandA = aBand;
-    function step(now) {
+    const focusStage = frustrationStageForStep(step);
+
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      const i = +col.dataset.stage;
+      if (stageContentDiffers(i, fromView, toView)) {
+        col.classList.add("stage-view-animate");
+        col.style.setProperty("--stagger", `${i * 60}ms`);
+      }
+    });
+
+    applyContent();
+    refreshStagePanelNarrative(step, true);
+
+    function stepFrame(now) {
       const u = Math.min(1, (now - t0) / dur);
-      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const e = easeInOut(u);
       const mix = (f, t) => f.map((v, i) => v + (t[i] - v) * e);
       const vc = mix(fromC, toC);
       const va = mix(fromA, toA);
-      const layer = document.getElementById("fr-layer");
-      const jag = toView === "before" || (toView === "after" && e < 0.5);
-      const pc = lanePts(vc, bandC, jag, "c");
-      const pa = lanePts(va, bandA, jag, "a");
-      if (layer) {
-        let html = coloredSegments(pc, vc, "fr-main-c", jag, false);
-        html += coloredSegments(pa, va, "fr-main-a", jag, false);
-        vc.forEach((v, i) => {
-          const y = valueToY(cBand, v);
-          html += `<circle cx="${STAGE_X[i]}" cy="${y}" r="6" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
-        });
-        va.forEach((v, i) => {
-          const y = valueToY(aBand, v);
-          html += `<circle cx="${STAGE_X[i]}" cy="${y}" r="6" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
-        });
-        layer.innerHTML = html;
-      }
-      if (u < 1) morphAnim = requestAnimationFrame(step);
+      const jagTo = toView === "before" ? e : 1 - e;
+      const jagFrom = toView === "before" ? 1 - e : e;
+      renderMorphFrame(vc, va, jagTo, jagFrom, "fr-main-c", "fr-main-a");
+
+      const si = frustrationStageForStep(step);
+      syncMorphGauges(si, vc, va, e);
+      if (u < 1) morphAnim = requestAnimationFrame(stepFrame);
       else {
-        renderMapGraphics(toView, false, frustrationStageForStep(D.presentation[stepIndex]));
-        syncPersonaGauges(D.presentation[stepIndex]);
+        app.classList.remove("view-morphing");
+        world.querySelectorAll(".stage-col").forEach((col) => {
+          col.classList.remove("stage-view-animate");
+          col.style.removeProperty("--stagger");
+        });
+        renderMapGraphics(toView, false, focusStage);
+        syncPersonaGauges(step);
+        syncPersonaPinboard(step);
+        alignPersonaPinboard(step);
       }
     }
-    morphAnim = requestAnimationFrame(step);
+    morphAnim = requestAnimationFrame(stepFrame);
+  }
+
+  function syncMorphGauges(si, vc, va, e) {
+    const mixV = (which) => {
+      const key = which === "c" ? vc[si] : va[si];
+      return key;
+    };
+    world.querySelectorAll(".persona-rail .fg-marker").forEach((m) => {
+      const rail = m.closest(".persona-rail");
+      if (!rail) return;
+      const which = rail.dataset.which;
+      const v = mixV(which);
+      m.style.top = `${(1 - v) * 100}%`;
+      m.style.background = frColor(v);
+    });
+    const board = document.getElementById("persona-pinboard");
+    if (board && !board.classList.contains("is-hidden")) {
+      ["c", "a"].forEach((w) => {
+        const pin = board.querySelector(`.fg-marker`);
+        const markers = board.querySelectorAll(`.pin-persona[data-which="${w}"] .fg-marker`);
+        const v = w === "c" ? vc[si] : va[si];
+        markers.forEach((m) => {
+          m.style.top = `${(1 - v) * 100}%`;
+          m.style.background = frColor(v);
+        });
+      });
+      alignPersonaPinboard(D.presentation[stepIndex]);
+    }
   }
 
   function tourShot(step) {
@@ -607,6 +743,82 @@
     return html;
   }
 
+  function panelQuotesHtml(st) {
+    const blocks = [];
+    if (st.complainantQuote?.text) {
+      blocks.push(
+        `<blockquote class="panel-quote complainant"><span class="quote-who">${esc(quoteLabel(st.complainantQuote))}</span><p>${esc(st.complainantQuote.text)}</p></blockquote>`
+      );
+    }
+    if (st.accusedQuote?.text) {
+      blocks.push(
+        `<blockquote class="panel-quote accused"><span class="quote-who">${esc(quoteLabel(st.accusedQuote))}</span><p>${esc(st.accusedQuote.text)}</p></blockquote>`
+      );
+    }
+    return blocks.length
+      ? `<section class="panel-quotes"><h3>Quotes</h3>${blocks.join("")}</section>`
+      : "";
+  }
+
+  function htmlArtefactPanel(key) {
+    const a = D.artefactByKey[key];
+    if (!a) return "";
+    const afterText = a.after != null ? a.after : D.meta.noChangeText;
+    let html = `<button type="button" class="panel-back" id="stage-panel-back">← Back to stage</button>`;
+    html += `<div class="side-icon">${iconImg(a.icon, 56)}</div>`;
+    html += `<section><h3>What it is</h3><p>${esc(a.whatItIs)}</p></section>`;
+    html += `<section><h3>What it isn't</h3><p>${esc(a.whatItIsnt)}</p></section>`;
+    html += `<section><h3>Before</h3><p>${esc(a.before)}</p></section>`;
+    html += `<section><h3>After</h3><p>${esc(afterText)}</p></section>`;
+    if (a.whatWeChanged) {
+      html += `<section><h3>What we changed</h3><p>${esc(a.whatWeChanged)}</p></section>`;
+    }
+    if (a.quotes) {
+      html += `<section><h3>Quotes</h3>`;
+      a.quotes.forEach((q) => {
+        html += `<blockquote><span class="quote-who">${esc(quoteLabel(q))}</span><p>${esc(q.text)}</p></blockquote>`;
+      });
+      html += `</section>`;
+    }
+    return html;
+  }
+
+  function openArtefactInStagePanel(key) {
+    const step = D.presentation[stepIndex];
+    const a = D.artefactByKey[key];
+    if (!a) return;
+    if (step.stage == null) {
+      sidebarArtefact(key);
+      return;
+    }
+    stagePanelMode = "artefact";
+    closeStagePanelOverlay();
+    document.getElementById("stage-panel-kicker").textContent = `Stage ${step.stage + 1}`;
+    document.getElementById("stage-panel-title").textContent = a.name;
+    document.getElementById("stage-panel-body").innerHTML = htmlArtefactPanel(key);
+    document.getElementById("stage-panel-back")?.addEventListener("click", () => {
+      stagePanelMode = "stage";
+      syncStagePanel(step);
+    });
+  }
+
+  function refreshStagePanelNarrative(step, animate) {
+    if (!stagePanelActive(step) || stagePanelMode !== "stage") return;
+    const st = D.stages[step.stage];
+    const line = viewMode === "after" ? st.afterLine : st.beforeLine;
+    const heading = viewMode === "after" ? "After" : "Before";
+    const sec = document.querySelector("#stage-panel-body .panel-narrative");
+    if (!sec) return;
+    const h = sec.querySelector("h3");
+    const p = sec.querySelector(".narrative-line");
+    if (h) h.textContent = heading;
+    if (p) {
+      if (animate) p.classList.add("narrative-fade");
+      p.textContent = line;
+      if (animate) window.setTimeout(() => p.classList.remove("narrative-fade"), 720);
+    }
+  }
+
   function syncStagePanel(step) {
     const panel = document.getElementById("stage-panel");
     const on = stagePanelActive(step);
@@ -614,8 +826,12 @@
     app.classList.toggle("stage-panel-open", on);
     if (!on) {
       closeStagePanelOverlay();
+      stagePanelMode = "stage";
       return;
     }
+    if (stagePanelMode === "artefact") return;
+    stagePanelMode = "stage";
+    closeStagePanelOverlay();
     const st = D.stages[step.stage];
     document.getElementById("stage-panel-kicker").textContent = `Stage ${step.stage + 1}`;
     document.getElementById("stage-panel-title").textContent = st.name;
@@ -634,19 +850,17 @@
         <div class="people-chips">${people}</div>
       </section>
       ${tlim ? `<section>${tlim}</section>` : ""}
-      <section>
+      ${panelQuotesHtml(st)}
+      <section class="panel-narrative">
         <h3>${viewMode === "after" ? "After" : "Before"}</h3>
         <p class="narrative-line">${esc(line)}</p>
       </section>
       <div class="stage-panel-actions">
         <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
       </div>`;
-    const changedBtn = document.getElementById("stage-panel-changed");
-    if (changedBtn) {
-      changedBtn.dataset.stage = String(step.stage);
-      changedBtn.onclick = () => openStageChangedOverlay(step.stage);
-    }
-    requestAnimationFrame(() => camera.resize());
+    document.getElementById("stage-panel-changed")?.addEventListener("click", () => {
+      if (step.stage != null) openStageChangedOverlay(step.stage);
+    });
   }
 
   function closeStagePanelOverlay() {
@@ -673,8 +887,9 @@
     const left = STAGE_X[focus] - COL_W / 2;
     band.style.left = `${left}px`;
     band.style.width = `${COL_W}px`;
-    band.style.top = `${pathTop - 12}px`;
-    band.style.height = `${MAP_H - pathTop + 12}px`;
+    const L = stageStackLayout(focus);
+    band.style.top = `${L.stackTop - 8}px`;
+    band.style.height = `${MAP_H - L.stackTop + 8}px`;
   }
 
   function syncQuotePins(focus) {
@@ -815,23 +1030,41 @@
   let navLock = false;
   let sidebarOpen = false;
 
-  function setView(v, animate) {
-    if (v === viewMode) return;
-    const prev = viewMode;
-    viewMode = v;
+  function setViewToggleUi(v) {
     document.getElementById("view-before").classList.toggle("on", v === "before");
     document.getElementById("view-after").classList.toggle("on", v === "after");
     app.classList.toggle("view-after", v === "after");
+  }
+
+  function setView(v, animate) {
+    if (v === viewMode) return;
+    const fromView = viewMode;
+    viewMode = v;
+    setViewToggleUi(v);
     writeUrl(stepIndex, v);
-    applyContent();
     const step = D.presentation[stepIndex];
-    if (step.id === "compare") renderMapGraphics(v, true, frustrationStageForStep(step));
-    else if (animate) morphView(v);
-    else renderMapGraphics(v, false, frustrationStageForStep(step));
-    syncStagePanel(step);
+    const reduced = prefersReducedMotion();
+    if (step.id === "compare") {
+      applyContent();
+      renderMapGraphics(v, true, frustrationStageForStep(step));
+      refreshStagePanelNarrative(step, false);
+      syncPersonaGauges(step);
+      return;
+    }
+    if (!animate || reduced) {
+      applyContent();
+      renderMapGraphics(v, false, frustrationStageForStep(step));
+      syncInterventionLeaders();
+      if (stagePanelMode === "stage") syncStagePanel(step);
+      else refreshStagePanelNarrative(step, false);
+      syncQuotePins(step.stage != null ? step.stage : -1);
+      syncPersonaGauges(step);
+      syncPersonaPinboard(step);
+      alignPersonaPinboard(step);
+      return;
+    }
+    animateViewChange(fromView, v, step);
     syncQuotePins(step.stage != null ? step.stage : -1);
-    syncPersonaGauges(step);
-    syncPersonaPinboard(step);
   }
 
   function applyContent() {
@@ -1012,7 +1245,7 @@
       if (ib) {
         e.stopPropagation();
         const key = ib.dataset.artefact;
-        if (key) sidebarArtefact(key);
+        if (key) openArtefactInStagePanel(key);
         return;
       }
     });
@@ -1033,6 +1266,8 @@
 
   function goStep(i, userNav) {
     if (navLock && userNav) return;
+    stagePanelMode = "stage";
+    closeSidebar();
     stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
     writeUrl(stepIndex, viewMode);
     const step = D.presentation[stepIndex];
@@ -1048,6 +1283,8 @@
       if (e >= 1) {
         navLock = false;
         syncNavButtons();
+        syncInterventionLeaders();
+        alignPersonaPinboard(step);
         requestAnimationFrame(() => runLayoutQA(step));
       }
     };
@@ -1129,6 +1366,11 @@
         closeStagePanelOverlay();
         return;
       }
+      if (stagePanelMode === "artefact") {
+        stagePanelMode = "stage";
+        syncStagePanel(D.presentation[stepIndex]);
+        return;
+      }
       if (sidebarOpen) {
         closeSidebar();
         return;
@@ -1204,10 +1446,8 @@
     goStep(parseStepFromUrl(), false);
   });
 
-  document.getElementById("credits-line").textContent = D.iconCredit;
-  document.getElementById("sidebar-credit").textContent = D.iconCredit;
-
   world.innerHTML = buildMapHtml();
+  syncInterventionLeaders();
   wireMap();
   buildJumpNav();
   document.getElementById("view-before").classList.toggle("on", viewMode === "before");
