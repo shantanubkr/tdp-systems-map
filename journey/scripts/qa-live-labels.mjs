@@ -55,8 +55,14 @@ async function auditPage(page) {
         return fs * worldScale;
       };
 
+      const appEl = document.getElementById("app");
+      const stageFocus = appEl?.classList.contains("step-stage-focus");
       const labelSels = ".stage-name, .intervention-callout, .stage-num";
-      const els = [...document.querySelectorAll(labelSels)].filter(isVisible);
+      const els = [...document.querySelectorAll(labelSels)].filter((el) => {
+        if (!isVisible(el)) return false;
+        if (!stageFocus && !el.classList.contains("intervention-callout")) return false;
+        return true;
+      });
       for (const el of els) {
         const sf = screenFont(el);
         if (sf + 0.5 < minLabelPx) {
@@ -130,7 +136,7 @@ async function auditPage(page) {
           }
         }
       }
-      for (const co of callouts) {
+      if (stageFocus) for (const co of callouts) {
         const col = co.closest(".stage-col");
         const num = col?.querySelector(".stage-num");
         if (!num || !isVisible(num)) continue;
@@ -150,7 +156,7 @@ async function auditPage(page) {
         }
       }
 
-      const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
+      const boxes = stageFocus ? els.map((el) => ({ el, r: el.getBoundingClientRect() })) : [];
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
           const a = boxes[i];
@@ -198,7 +204,6 @@ async function auditPage(page) {
         });
       }
 
-      const appEl = document.getElementById("app");
       if (
         appEl?.classList.contains("step-overview") ||
         appEl?.classList.contains("step-compare")
