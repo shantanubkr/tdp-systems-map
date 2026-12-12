@@ -3,7 +3,7 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   const DEFAULT_MS = 860;
   const DEFAULT_PAD = 56;
   const MAX_K = 1.45;
-  const MAX_SOLO = 1.68;
+  const MAX_SOLO = 3.2;
 
   let state = { x: 0, y: 0, k: 0.05 };
   let anim = 0;
@@ -33,12 +33,21 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     );
   }
 
-  function targetFor(box, k) {
+  function targetForBox(box, k) {
     const { L, T, vw, vh } = view();
     return {
       k,
       x: L + vw / 2 - (box.x + box.w / 2) * k,
       y: T + vh / 2 - (box.y + box.h / 2) * k,
+    };
+  }
+
+  function targetForPoint(cx, cy, k) {
+    const { L, T, vw, vh } = view();
+    return {
+      k,
+      x: L + vw / 2 - cx * k,
+      y: T + vh / 2 - cy * k,
     };
   }
 
@@ -88,9 +97,16 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   }
 
   function flyToBox(box, pad, ms, solo, tick) {
-    hold = { box, pad, solo: !!solo };
+    hold = { mode: "box", box, pad, solo: !!solo };
     const k = clampScale(scaleFor(box, pad ?? DEFAULT_PAD), solo);
-    flyTo(targetFor(box, k), ms, tick);
+    flyTo(targetForBox(box, k), ms, tick);
+  }
+
+  /** Center a world point with explicit scale (stage zoom). */
+  function flyToCenter(cx, cy, k, ms, tick) {
+    hold = { mode: "center", cx, cy, k };
+    const kk = clampScale(k, true);
+    flyTo(targetForPoint(cx, cy, kk), ms, tick);
   }
 
   function fit(ms) {
@@ -99,7 +115,12 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
   }
 
   function resize() {
-    if (hold) flyToBox(hold.box, hold.pad, 0, hold.solo);
+    if (!hold) return;
+    if (hold.mode === "center") {
+      flyToCenter(hold.cx, hold.cy, hold.k, 0);
+    } else if (hold.box) {
+      flyToBox(hold.box, hold.pad, 0, hold.solo);
+    }
   }
 
   function getState() {
@@ -116,5 +137,5 @@ window.JourneyCamera = function (rootEl, worldEl, worldSize, inset) {
     onTick = null;
   }
 
-  return { flyToBox, fit, resize, getState, setState, stop, view };
+  return { flyToBox, flyToCenter, fit, resize, getState, setState, stop, view };
 };

@@ -1081,18 +1081,17 @@ window.JOURNEY_DATA = {
   "afterStageNames": [
     "Cheque bounces",
     "Demand notice with First Step pack",
-    "Settlement Companion",
-    "QR response and referral pathway",
-    "Cost of delay sheet",
+    "15 days to pay",
     "Mediator or Lok Adalat",
     "Early settlement",
-    "Early settlement"
+    "No longer needed if settled",
+    "No longer needed if settled",
+    "No longer needed if settled"
   ],
   "afterGreyStages": [
-    3,
-    4,
     5,
-    6
+    6,
+    7
   ],
   "iconCredit": "Icons: Freehand free icons by Streamline, CC BY 4.0, recoloured. Gavel and handcuffs icons by Lorc, game-icons.net, CC BY 3.0."
 };
