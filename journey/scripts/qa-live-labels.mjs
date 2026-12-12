@@ -10,13 +10,15 @@ const build = process.argv[3] || "";
 const baseUrl = base.endsWith("/") ? base : `${base}/`;
 
 const MIN_LABEL_SCREEN_PX = 12;
+const MAX_LABEL_SCREEN_PX = 16;
+const MIN_NAME_SCREEN_W_PX = 120;
 const MIN_CALLOUT_NUM_GAP_PX = 10;
 const MAP_EDGE_FADE_PX = 24;
 const MAP_EDGE_PAD_PX = 6;
 
 async function auditPage(page) {
   return page.evaluate(
-    ({ minLabelPx, minGapPx, edgeFadePx, edgePadPx }) => {
+    ({ minLabelPx, maxLabelPx, minNameScreenW, minGapPx, edgeFadePx, edgePadPx }) => {
       const issues = [];
       const vp = document.querySelector(".viewport")?.getBoundingClientRect();
       if (!vp) issues.push("no-viewport");
@@ -52,6 +54,19 @@ async function auditPage(page) {
           issues.push(
             `font-small:${el.className}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 36)}`
           );
+        }
+        if (sf - 0.5 > maxLabelPx) {
+          issues.push(
+            `font-large:${el.className}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 36)}`
+          );
+        }
+        if (el.classList.contains("stage-name")) {
+          const nr = el.getBoundingClientRect();
+          if (nr.width > 2 && nr.width + 0.5 < minNameScreenW) {
+            issues.push(
+              `name-narrow:${nr.width.toFixed(0)}px:${(el.textContent || "").slice(0, 24)}`
+            );
+          }
         }
         const cs = getComputedStyle(el);
         if (cs.textOverflow === "ellipsis") {
@@ -143,11 +158,58 @@ async function auditPage(page) {
     },
     {
       minLabelPx: MIN_LABEL_SCREEN_PX,
+      maxLabelPx: MAX_LABEL_SCREEN_PX,
+      minNameScreenW: MIN_NAME_SCREEN_W_PX,
       minGapPx: MIN_CALLOUT_NUM_GAP_PX,
       edgeFadePx: MAP_EDGE_FADE_PX,
       edgePadPx: MAP_EDGE_PAD_PX,
     }
   );
+}
+
+async function auditFreshLoads(page, vParam) {
+  const fresh = [];
+  const profiles = [
+    { label: "fresh-350ms", wait: 350, waitUntil: "domcontentloaded" },
+    { label: "fresh-1200ms", wait: 1200, waitUntil: "domcontentloaded" },
+    { label: "nav-next", wait: 800, viaNav: true },
+  ];
+  for (const prof of profiles) {
+    for (const { step, view } of [
+      { step: 5, view: "before" },
+      { step: 7, view: "after" },
+    ]) {
+      const viewQ = view === "after" ? "&view=after" : "";
+      if (prof.viaNav) {
+        await page.goto(`${baseUrl}?step=1${vParam}`, {
+          waitUntil: "domcontentloaded",
+          timeout: 90000,
+        });
+        for (let i = 1; i < step; i++) {
+          await page.click("#btn-next");
+          await page.waitForTimeout(280);
+        }
+        if (view === "after") {
+          await page.click("#view-after");
+          await page.waitForTimeout(200);
+        }
+      } else {
+        const url = `${baseUrl}?step=${step}${viewQ}${vParam}`;
+        await page.goto(url, { waitUntil: prof.waitUntil, timeout: 90000 });
+      }
+      await page.waitForTimeout(prof.wait);
+      const buildLive = await page.evaluate(() => window.JOURNEY_BUILD);
+      const audit = await auditPage(page);
+      fresh.push({
+        profile: prof.label,
+        step,
+        view,
+        build: buildLive,
+        ...audit,
+      });
+    }
+  }
+  return fresh;
 }
 
 async function main() {
@@ -163,12 +225,16 @@ async function main() {
       await page.waitForTimeout(2200);
       const buildLive = await page.evaluate(() => window.JOURNEY_BUILD);
       const audit = await auditPage(page);
-      results.push({ step, view, build: buildLive, ...audit });
+      results.push({ step, view, build: buildLive, mode: "settled", ...audit });
     }
   }
+  const fresh = await auditFreshLoads(page, vParam);
   await browser.close();
-  const failed = results.filter((r) => r.issues.length > 0 || r.focusEllipsis);
-  console.log(JSON.stringify({ pass: failed.length === 0, failed: failed.length, results }, null, 2));
+  const all = [...results, ...fresh];
+  const failed = all.filter((r) => r.issues.length > 0 || r.focusEllipsis);
+  console.log(
+    JSON.stringify({ pass: failed.length === 0, failed: failed.length, results, fresh }, null, 2)
+  );
   process.exit(failed.length ? 1 : 0);
 }
 
