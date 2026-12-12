@@ -98,8 +98,7 @@
       }
     }
     let pick = null;
-    const maxR = vw < 700 ? 0 : 1;
-    for (let r = 0; r <= maxR; r++) {
+    for (let r = 0; r <= 0; r++) {
       const i0 = Math.max(0, focus - r);
       const i1 = Math.min(STAGE_N - 1, focus + r);
       const col = stageColumnBox(i0, i1);
@@ -128,7 +127,7 @@
       return;
     }
     const vp = viewport.getBoundingClientRect();
-    const margin = MAP_EDGE_FADE_PX + 8;
+    const margin = MAP_EDGE_FADE_PX + 12;
     world.querySelectorAll(".stage-col").forEach((col) => {
       const r = col.getBoundingClientRect();
       const full =
