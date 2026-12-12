@@ -352,9 +352,14 @@ body::after {
 .app.step-overview .stage-name,
 .app.step-compare .stage-name {
   font-size: 24px;
-  line-height: 1.1;
+  line-height: 1.12;
+  max-width: 268px;
   background: transparent;
   box-shadow: none;
+  overflow: visible;
+  display: block;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
 }
 
 .app.step-overview .stage-num,
@@ -804,11 +809,13 @@ body::after {
 }
 
 .intervention-callout.callout-nudge-left {
-  transform: translateX(calc(-50% - var(--callout-nudge, 0px))) rotate(-1deg);
+  transform: translateX(calc(-50% - var(--callout-nudge, 0px)))
+    translateY(calc(-1 * var(--callout-lift, 0px))) rotate(-1deg);
 }
 
 .intervention-callout.callout-nudge-right {
-  transform: translateX(calc(-50% + var(--callout-nudge, 0px))) rotate(-1deg);
+  transform: translateX(calc(-50% + var(--callout-nudge, 0px)))
+    translateY(calc(-1 * var(--callout-lift, 0px))) rotate(-1deg);
 }
 
 .intervention-callout.callout-hidden {
@@ -953,7 +960,7 @@ body::after {
 
 .intervention-callout {
   position: absolute;
-  z-index: 12;
+  z-index: 20;
   font-family: var(--sans);
   font-size: 17px;
   font-weight: 600;
@@ -987,15 +994,48 @@ body::after {
 .stage-col .intervention-callout {
   left: 50%;
   right: auto;
-  transform: translateX(-50%) rotate(-1deg);
-  z-index: 18;
+  transform: translateX(-50%) translateY(calc(-1 * var(--callout-lift, 0px))) rotate(-1deg);
+  z-index: 20;
   max-width: 262px;
   overflow: visible;
+  isolation: isolate;
 }
 
-.app.step-stage-focus .stage-name {
-  background: transparent;
-  box-shadow: none;
+.intervention-callout.callout-neighbour-short .callout-detail {
+  display: none !important;
+}
+
+.intervention-callout.callout-neighbour-short .callout-short {
+  display: block !important;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.app.step-stage-focus .stage-col .stage-name {
+  max-width: 268px;
+  line-height: 1.12;
+}
+
+.app.step-stage-focus .stage-col.stage-current .stage-name {
+  background: var(--cream);
+  box-shadow: 0 0 0 6px var(--cream);
+  max-width: 278px;
+}
+
+.app.step-stage-focus .stage-col.dim:not(.col-clipped) .stage-name {
+  background: var(--cream);
+  box-shadow: 0 0 0 4px var(--cream);
+}
+
+.app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-callout {
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  z-index: 22;
+}
+
+.app.step-stage-focus .stage-col:not(.dim) .intervention-callout {
+  z-index: 24;
 }
 
 .intervention-stack .callout-label + .callout-label {
@@ -1449,7 +1489,9 @@ body::after {
   font-weight: 700;
   text-align: center;
   color: var(--ink2);
-  margin-bottom: 2px;
+  margin: 0;
+  line-height: 1.1;
+  height: 22px;
 }
 
 .path-strip {
