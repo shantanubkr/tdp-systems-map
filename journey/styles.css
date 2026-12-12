@@ -249,10 +249,11 @@ body::after {
   padding: 4px 8px 4px;
   border-radius: 8px;
   box-shadow: 0 0 0 4px var(--cream);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
+  text-overflow: clip;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .stage-icons {
@@ -438,22 +439,16 @@ body::after {
 
 .app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout {
   font-size: 22px;
-  padding: 9px 12px;
-  max-width: 280px;
 }
 
 .app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-callout {
   font-size: 20px;
-  padding: 8px 11px;
-  max-width: 276px;
   opacity: 0.9;
 }
 
 .app.step-stage-focus .stage-col.dim:not(.col-clipped) .intervention-stack {
   font-size: 17px;
   line-height: 1.22;
-  min-width: 0;
-  max-width: 300px;
 }
 
 .app.step-stage-focus .stage-col:not(.dim):not(.col-clipped) .intervention-callout.intervention-stack {
@@ -498,13 +493,9 @@ body::after {
 
 .app.step-stage-focus .intervention-callout {
   font-size: 16px;
-  padding: 7px 11px;
 }
 
 .app.step-stage-focus .intervention-stack {
-  padding: 9px 12px 10px;
-  max-width: 320px;
-  min-width: 268px;
   box-sizing: border-box;
 }
 
@@ -522,8 +513,7 @@ body::after {
   white-space: nowrap;
 }
 
-.app.step-stage-focus .intervention-callout:not(.intervention-stack) {
-  max-width: 300px;
+.app.step-stage-focus .intervention-callout:not(.intervention-stack) .callout-detail {
   white-space: nowrap;
 }
 
@@ -996,9 +986,15 @@ body::after {
   right: auto;
   transform: translateX(-50%) translateY(calc(-1 * var(--callout-lift, 0px))) rotate(-1deg);
   z-index: 20;
-  max-width: 262px;
+  width: max-content;
+  max-width: none;
+  box-sizing: border-box;
   overflow: visible;
   isolation: isolate;
+}
+
+.app.step-stage-focus .intervention-callout {
+  padding: 8px;
 }
 
 .intervention-callout.callout-neighbour-short .callout-detail {
@@ -1019,7 +1015,6 @@ body::after {
 .app.step-stage-focus .stage-col.stage-current .stage-name {
   background: var(--cream);
   box-shadow: 0 0 0 6px var(--cream);
-  max-width: 278px;
 }
 
 .app.step-stage-focus .stage-col.dim:not(.col-clipped) .stage-name {
