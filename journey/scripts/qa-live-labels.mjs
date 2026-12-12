@@ -204,10 +204,83 @@ async function auditPage(page) {
         });
       }
 
-      if (
+      const overviewMode =
         appEl?.classList.contains("step-overview") ||
-        appEl?.classList.contains("step-compare")
-      ) {
+        appEl?.classList.contains("step-compare");
+      if (overviewMode) {
+        const nameIconGapPx = 8;
+        // matches OVERVIEW_GAP_NAME_ICONS_SCREEN (10px) with subpixel tolerance
+        document.querySelectorAll(".stage-col").forEach((col) => {
+          const name = col.querySelector(".stage-name");
+          const icons = col.querySelector(".stage-icons");
+          if (!name || !icons) return;
+          const nr = name.getBoundingClientRect();
+          const ir = icons.getBoundingClientRect();
+          if (nr.height < 2 || ir.height < 2) return;
+          if (nr.bottom > ir.top - nameIconGapPx + 0.5) {
+            issues.push(
+              `overview-name-icon-overlap:${(name.textContent || "").slice(0, 28)}`
+            );
+          }
+        });
+        const oStrip = document.querySelector(".path-strip");
+        if (oStrip) {
+          const sr = oStrip.getBoundingClientRect();
+          const lineY = (sr.top + sr.bottom) / 2;
+          document.querySelectorAll(".stage-name").forEach((name) => {
+            const nr = name.getBoundingClientRect();
+            if (nr.height < 2) return;
+            if (lineY >= nr.top - 1 && lineY <= nr.bottom + 1) {
+              issues.push(
+                `overview-name-line-through:${(name.textContent || "").slice(0, 28)}`
+              );
+            }
+          });
+        }
+        const oCallouts = [...document.querySelectorAll(".intervention-callout")].filter(
+          isVisible
+        );
+        for (const co of oCallouts) {
+          const col = co.closest(".stage-col");
+          const num = col?.querySelector(".stage-num");
+          if (!num) continue;
+          const cr = co.getBoundingClientRect();
+          const nr = num.getBoundingClientRect();
+          const gap = nr.top - cr.bottom;
+          if (gap + 0.5 < minGapPx) {
+            issues.push(
+              `overview-callout-num-gap:${gap.toFixed(1)}:${(co.textContent || "").slice(0, 18)}`
+            );
+          }
+          if (
+            cr.left < nr.right &&
+            cr.right > nr.left &&
+            cr.top < nr.bottom &&
+            cr.bottom > nr.top
+          ) {
+            issues.push(
+              `overview-callout-num-overlap:${(co.textContent || "").slice(0, 18)}`
+            );
+          }
+        }
+        for (let i = 0; i < oCallouts.length; i++) {
+          for (let j = i + 1; j < oCallouts.length; j++) {
+            const ra = oCallouts[i].getBoundingClientRect();
+            const rb = oCallouts[j].getBoundingClientRect();
+            const g = calloutCalloutGapPx;
+            if (
+              ra.left < rb.right + g &&
+              ra.right > rb.left - g &&
+              ra.top < rb.bottom + g &&
+              ra.bottom > rb.top - g
+            ) {
+              issues.push(`overview-callout-callout-overlap`);
+            }
+          }
+        }
+      }
+
+      if (overviewMode) {
         for (const sel of [".intervention-callout", ".sticky-note"]) {
           const nodes =
             sel === ".intervention-callout"
@@ -257,6 +330,7 @@ async function auditFreshLoads(page, vParam) {
   for (const prof of profiles) {
     for (const { step, view } of [
       { step: 1, view: "before" },
+      { step: 11, view: "before" },
       { step: 4, view: "after" },
       { step: 5, view: "before" },
       { step: 7, view: "after" },
@@ -299,8 +373,8 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 780 } });
   const results = [];
   const vParam = build ? `&v=${build}` : "";
-  for (const step of [1, ...Array.from({ length: 8 }, (_, i) => i + 3)]) {
-    const views = step === 1 ? ["before"] : ["before", "after"];
+  for (const step of [1, 11, ...Array.from({ length: 8 }, (_, i) => i + 3)]) {
+    const views = step === 1 || step === 11 ? ["before"] : ["before", "after"];
     for (const view of views) {
       const viewQ = view === "after" ? "&view=after" : "";
       const url = `${baseUrl}?step=${step}${viewQ}${vParam}`;
