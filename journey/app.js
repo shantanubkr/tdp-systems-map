@@ -67,6 +67,9 @@
   const GAP_CALLOUT_NUM_LAYOUT_WORLD = 18;
   const CALLOUT_FOCUS_SCREEN_PX = 14;
   const CALLOUT_NEIGH_SCREEN_PX = 12;
+  const CALLOUT_GAP_SCREEN_PX = 12;
+  const OVERVIEW_LABEL_SCREEN_PX = 12;
+  const OVERVIEW_STICKY_SCREEN_PX = 11;
   const STRIP_LABEL_MIN_SCREEN_PX = 12;
   const STRIP_FONT_MIN_SCREEN_PX = 11;
   const STRIP_FONT_MAX_SCREEN_PX = 16;
@@ -494,6 +497,153 @@
     });
   }
 
+  function syncOverviewMapTypography() {
+    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    if (!on) {
+      world.querySelectorAll(".intervention-callout, .sticky-note").forEach((el) => {
+        el.style.removeProperty("font-size");
+      });
+      return;
+    }
+    const k = layoutZoomK();
+    const calloutFs = screenToWorldPx(clampScreenFontPx(OVERVIEW_LABEL_SCREEN_PX), k);
+    const stickyFs = screenToWorldPx(clampScreenFontPx(OVERVIEW_STICKY_SCREEN_PX), k);
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      co.style.fontSize = `${calloutFs}px`;
+    });
+    world.querySelectorAll(".sticky-note").forEach((note) => {
+      const cs = getComputedStyle(note);
+      if (cs.visibility === "hidden") return;
+      note.style.fontSize = `${stickyFs}px`;
+    });
+  }
+
+  function calloutRectsConflict(a, b, gapPx) {
+    return (
+      a.left < b.right + gapPx &&
+      a.right > b.left - gapPx &&
+      a.top < b.bottom + gapPx &&
+      a.bottom > b.top - gapPx
+    );
+  }
+
+  function syncPathStripToIconRow() {
+    const strips = world.querySelectorAll(".path-strip");
+    if (!strips.length) return;
+    let y = stripY;
+    if (app.classList.contains("step-stage-focus")) {
+      const icons =
+        world.querySelector(".stage-col.stage-current .stage-icons") ||
+        world.querySelector(".stage-col:not(.col-clipped) .stage-icons");
+      if (icons) {
+        const top = parseFloat(icons.style.top);
+        if (Number.isFinite(top)) y = top + ICON_SLOT_H / 2;
+      }
+    }
+    strips.forEach((line) => {
+      line.setAttribute("y1", String(y));
+      line.setAttribute("y2", String(y));
+    });
+  }
+
+  function syncStageSpineToIconRow() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    world.querySelectorAll("#spine-layer .stage-spine").forEach((line) => {
+      const i = +line.dataset.stage;
+      if (!Number.isFinite(i)) return;
+      const icons = world.querySelector(`.stage-col[data-stage="${i}"] .stage-icons`);
+      if (!icons) return;
+      const iconsTop = parseFloat(icons.style.top);
+      if (!Number.isFinite(iconsTop)) return;
+      const upperEnd = iconsTop - 8;
+      const lowerStart = iconsTop + ICON_SLOT_H + 6;
+      const y1 = parseFloat(line.getAttribute("y1"));
+      const y2 = parseFloat(line.getAttribute("y2"));
+      if (!Number.isFinite(y1) || !Number.isFinite(y2)) return;
+      if (y2 < y1) line.setAttribute("y2", String(upperEnd));
+      else line.setAttribute("y1", String(lowerStart));
+    });
+  }
+
+  function syncStageMapLines() {
+    syncPathStripToIconRow();
+    syncStageSpineToIconRow();
+  }
+
+  function resolveCalloutStacking() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const focusStage = D.presentation[stepIndex]?.stage;
+    const focusCo = world.querySelector(
+      ".stage-current .intervention-callout:not(.callout-hidden)"
+    );
+    world.querySelectorAll(".intervention-callout.callout-suppressed").forEach((co) => {
+      co.classList.remove("callout-suppressed");
+      if (!co.closest(".stage-col")?.classList.contains("col-clipped")) {
+        co.classList.remove("callout-hidden");
+      }
+    });
+
+    const focusRect =
+      focusCo && focusCo.getBoundingClientRect().width > 4
+        ? focusCo.getBoundingClientRect()
+        : null;
+
+    if (focusRect) {
+      world
+        .querySelectorAll(".stage-col:not(.stage-current):not(.col-clipped) .intervention-callout")
+        .forEach((co) => {
+          if (co.classList.contains("callout-hidden")) return;
+          const r = co.getBoundingClientRect();
+          if (r.width < 4) return;
+          if (calloutRectsConflict(focusRect, r, 0)) {
+            co.classList.add("callout-hidden", "callout-suppressed");
+          }
+        });
+    }
+
+    for (let pass = 0; pass < 6; pass++) {
+      const shown = [
+        ...world.querySelectorAll(".intervention-callout:not(.callout-hidden)"),
+      ].filter((co) => {
+        const col = co.closest(".stage-col");
+        return col && !col.classList.contains("col-clipped");
+      });
+      let hid = false;
+      for (let i = 0; i < shown.length; i++) {
+        for (let j = i + 1; j < shown.length; j++) {
+          const a = shown[i];
+          const b = shown[j];
+          const colA = a.closest(".stage-col");
+          const colB = b.closest(".stage-col");
+          if (!colA || colA === colB) continue;
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          if (ra.width < 4 || rb.width < 4) continue;
+          if (!calloutRectsConflict(ra, rb, CALLOUT_GAP_SCREEN_PX)) continue;
+          const sa = +colA.dataset.stage;
+          const sb = +colB.dataset.stage;
+          const aIsFocus = colA.classList.contains("stage-current");
+          const bIsFocus = colB.classList.contains("stage-current");
+          let loser = null;
+          if (aIsFocus && !bIsFocus) loser = b;
+          else if (bIsFocus && !aIsFocus) loser = a;
+          else if (focusStage != null) {
+            const da = Math.abs(sa - focusStage);
+            const db = Math.abs(sb - focusStage);
+            loser = da > db ? a : da < db ? b : sa > sb ? a : b;
+          } else {
+            loser = sa > sb ? a : b;
+          }
+          loser.classList.add("callout-hidden", "callout-suppressed");
+          hid = true;
+          break;
+        }
+        if (hid) break;
+      }
+      if (!hid) break;
+    }
+  }
+
   function syncStageStripTypography() {
     if (!app.classList.contains("step-stage-focus")) {
       clearStageStripTypography();
@@ -628,45 +778,6 @@
     });
   }
 
-  function resolveCalloutCollisions() {
-    if (!app.classList.contains("step-stage-focus")) return;
-    world.querySelectorAll(".intervention-callout").forEach((c) => {
-      c.style.removeProperty("--callout-lift");
-    });
-    const visible = [...world.querySelectorAll(".intervention-callout:not(.callout-hidden)")];
-    const k = layoutZoomK();
-    const liftWorld = (px) => px / k;
-    for (let pass = 0; pass < 8; pass++) {
-      let moved = false;
-      for (let i = 0; i < visible.length; i++) {
-        for (let j = i + 1; j < visible.length; j++) {
-          const a = visible[i];
-          const b = visible[j];
-          const colA = a.closest(".stage-col");
-          const colB = b.closest(".stage-col");
-          if (!colA || colA === colB) continue;
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          if (ra.width < 4 || rb.width < 4) continue;
-          if (!rectsOverlap(ra, rb)) continue;
-          const sa = +a.closest(".stage-col")?.dataset.stage;
-          const sb = +b.closest(".stage-col")?.dataset.stage;
-          const stackA = a.classList.contains("intervention-stack");
-          const stackB = b.classList.contains("intervention-stack");
-          let liftEl = null;
-          if (stackA && !stackB) liftEl = a;
-          else if (stackB && !stackA) liftEl = b;
-          else liftEl = sa <= sb ? a : b;
-          const cur = parseFloat(liftEl.style.getPropertyValue("--callout-lift")) || 0;
-          const need = Math.max(14, Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) + 8);
-          liftEl.style.setProperty("--callout-lift", `${cur + liftWorld(need)}`);
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-  }
-
   function syncCalloutFit() {
     syncCalloutPresentation(D.presentation[stepIndex]);
     world.querySelectorAll(".intervention-callout").forEach((c) => {
@@ -679,6 +790,8 @@
     });
     if (!app.classList.contains("step-stage-focus")) {
       clearStageStripTypography();
+      syncOverviewMapTypography();
+      syncPathStripToIconRow();
       return;
     }
     if (!layoutZoomReady()) return;
@@ -723,18 +836,21 @@
       syncCalloutBoxSize();
       enforceCalloutNumGap();
       enforceCalloutNameGap();
-      resolveCalloutCollisions();
       syncCalloutBoxSize();
       enforceCalloutNumGap();
       enforceCalloutNameGap();
+      resolveCalloutStacking();
+      syncCalloutBoxSize();
     }
     syncStageStripTypography();
+    syncStageMapLines();
     syncEdgeClipLabels();
     if (app.classList.contains("step-stage-focus")) {
       applyStageColumnClip("clip-only");
       world.querySelectorAll(".stage-col.col-clipped .intervention-callout").forEach((c) => {
         c.classList.add("callout-hidden");
       });
+      resolveCalloutStacking();
       syncEdgeClipLabels();
     }
   }
@@ -1268,8 +1384,12 @@
         });
       }
       spineLayer.innerHTML = spines;
+      syncStageMapLines();
     }
     syncInterventionLeaders();
+    if (app.classList.contains("step-overview") || app.classList.contains("step-compare")) {
+      syncOverviewMapTypography();
+    }
   }
 
   function syncPersonaGauges(step) {
@@ -2203,6 +2323,8 @@
           scheduleStageLabelLayout();
         } else {
           syncOverviewPersonaScale();
+          syncOverviewMapTypography();
+          syncPathStripToIconRow();
         }
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
@@ -2399,6 +2521,8 @@
       scheduleStageLabelLayout();
     } else {
       syncOverviewPersonaScale();
+      syncOverviewMapTypography();
+      syncPathStripToIconRow();
     }
     updatePanelScrollFade();
   });

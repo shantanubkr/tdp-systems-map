@@ -13,12 +13,21 @@ const MIN_LABEL_SCREEN_PX = 12;
 const MAX_LABEL_SCREEN_PX = 16;
 const MIN_NAME_SCREEN_W_PX = 120;
 const MIN_CALLOUT_NUM_GAP_PX = 10;
+const MIN_CALLOUT_CALLOUT_GAP_PX = 12;
 const MAP_EDGE_FADE_PX = 24;
 const MAP_EDGE_PAD_PX = 6;
 
 async function auditPage(page) {
   return page.evaluate(
-    ({ minLabelPx, maxLabelPx, minNameScreenW, minGapPx, edgeFadePx, edgePadPx }) => {
+    ({
+      minLabelPx,
+      maxLabelPx,
+      minNameScreenW,
+      minGapPx,
+      calloutCalloutGapPx,
+      edgeFadePx,
+      edgePadPx,
+    }) => {
       const issues = [];
       const vp = document.querySelector(".viewport")?.getBoundingClientRect();
       if (!vp) issues.push("no-viewport");
@@ -99,6 +108,28 @@ async function auditPage(page) {
       }
 
       const callouts = [...document.querySelectorAll(".intervention-callout")].filter(isVisible);
+      for (let i = 0; i < callouts.length; i++) {
+        for (let j = i + 1; j < callouts.length; j++) {
+          const a = callouts[i];
+          const b = callouts[j];
+          const colA = a.closest(".stage-col");
+          const colB = b.closest(".stage-col");
+          if (!colA || !colB || colA === colB) continue;
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          const g = calloutCalloutGapPx;
+          if (
+            ra.left < rb.right + g &&
+            ra.right > rb.left - g &&
+            ra.top < rb.bottom + g &&
+            ra.bottom > rb.top - g
+          ) {
+            issues.push(
+              `callout-callout-overlap:${(a.textContent || "").slice(0, 18)} x ${(b.textContent || "").slice(0, 18)}`
+            );
+          }
+        }
+      }
       for (const co of callouts) {
         const col = co.closest(".stage-col");
         const num = col?.querySelector(".stage-num");
@@ -149,6 +180,49 @@ async function auditPage(page) {
         }
       }
 
+      const strip = document.querySelector(".path-strip");
+      if (strip && document.getElementById("app")?.classList.contains("step-stage-focus")) {
+        const sr = strip.getBoundingClientRect();
+        const lineY = (sr.top + sr.bottom) / 2;
+        document.querySelectorAll(".stage-col:not(.col-clipped) .stage-num").forEach((num) => {
+          if (!isVisible(num)) return;
+          const nr = num.getBoundingClientRect();
+          const cy = (nr.top + nr.bottom) / 2;
+          const crosses =
+            Math.abs(cy - lineY) < 11 &&
+            nr.left < sr.right + 40 &&
+            nr.right > sr.left - 40;
+          if (crosses) {
+            issues.push(`line-through-num:${(num.textContent || "").trim()}`);
+          }
+        });
+      }
+
+      const appEl = document.getElementById("app");
+      if (
+        appEl?.classList.contains("step-overview") ||
+        appEl?.classList.contains("step-compare")
+      ) {
+        for (const sel of [".intervention-callout", ".sticky-note"]) {
+          const nodes =
+            sel === ".intervention-callout"
+              ? [...document.querySelectorAll(sel)].filter(isVisible)
+              : [...document.querySelectorAll(sel)].filter(
+                  (el) => getComputedStyle(el).visibility !== "hidden"
+                );
+          nodes.forEach((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width < 2 || r.height < 2) return;
+            const sf = screenFont(el);
+            if (sf + 0.5 < minLabelPx - 1) {
+              issues.push(
+                `overview-font-small:${sel}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 24)}`
+              );
+            }
+          });
+        }
+      }
+
       const focus = document.querySelector(".stage-current .stage-name");
       return {
         issues,
@@ -161,6 +235,7 @@ async function auditPage(page) {
       maxLabelPx: MAX_LABEL_SCREEN_PX,
       minNameScreenW: MIN_NAME_SCREEN_W_PX,
       minGapPx: MIN_CALLOUT_NUM_GAP_PX,
+      calloutCalloutGapPx: MIN_CALLOUT_CALLOUT_GAP_PX,
       edgeFadePx: MAP_EDGE_FADE_PX,
       edgePadPx: MAP_EDGE_PAD_PX,
     }
@@ -176,6 +251,8 @@ async function auditFreshLoads(page, vParam) {
   ];
   for (const prof of profiles) {
     for (const { step, view } of [
+      { step: 1, view: "before" },
+      { step: 4, view: "after" },
       { step: 5, view: "before" },
       { step: 7, view: "after" },
     ]) {
@@ -217,8 +294,9 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 780 } });
   const results = [];
   const vParam = build ? `&v=${build}` : "";
-  for (let step = 3; step <= 10; step++) {
-    for (const view of ["before", "after"]) {
+  for (const step of [1, ...Array.from({ length: 8 }, (_, i) => i + 3)]) {
+    const views = step === 1 ? ["before"] : ["before", "after"];
+    for (const view of views) {
       const viewQ = view === "after" ? "&view=after" : "";
       const url = `${baseUrl}?step=${step}${viewQ}${vParam}`;
       await page.goto(url, { waitUntil: "networkidle", timeout: 90000 });

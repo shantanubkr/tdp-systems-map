@@ -1489,6 +1489,13 @@ body::after {
   height: 22px;
 }
 
+.app.step-stage-focus .stage-num:not(.edge-cut-hidden) {
+  position: relative;
+  z-index: 14;
+  background: var(--cream);
+  box-shadow: 0 0 0 5px var(--cream);
+}
+
 .path-strip {
   stroke-linecap: round;
 }
