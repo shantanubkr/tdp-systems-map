@@ -17,8 +17,8 @@
   const ICON_SLOT_H = 50;
   const STAGE_PANEL_W = 388;
   const NEIGHBOR_PEEK = 0.35;
-  const STAGE_GAP = 8;
-  const STAGE_NUM_H = 20;
+  const STAGE_GAP = 12;
+  const STAGE_NUM_H = 22;
 
   const bodyTop = MAP_TOP + PANEL_INSET + 2;
   const gap = 12;
@@ -60,14 +60,14 @@
 
   function calloutHeight(inv) {
     if (!inv) return 0;
-    return inv.stack ? 76 : 32;
+    return inv.stack ? 92 : 36;
   }
 
   function stageStackLayout(i) {
     const inv = interventionForStage(i);
     const titleTop = pathTop;
-    const numTop = titleTop - STAGE_GAP - STAGE_NUM_H;
-    const calloutTop = inv != null ? numTop - STAGE_GAP - calloutHeight(inv) : null;
+    const numTop = titleTop - STAGE_GAP - STAGE_NUM_H - 6;
+    const calloutTop = inv != null ? numTop - STAGE_GAP - calloutHeight(inv) - 4 : null;
     const iconsTop = iconsSlotTop;
     const iconsBottom = iconsTop + ICON_SLOT_H;
     const stackTop = calloutTop != null ? calloutTop : numTop;
