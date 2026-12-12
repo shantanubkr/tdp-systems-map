@@ -21,13 +21,15 @@ async function auditPage(page) {
       const vp = document.querySelector(".viewport")?.getBoundingClientRect();
       if (!vp) issues.push("no-viewport");
 
-      const isVisible = (el) => {
-        const cs = getComputedStyle(el);
-        if (cs.visibility === "hidden" || cs.display === "none") return false;
-        if (el.classList.contains("edge-cut-hidden") || el.classList.contains("callout-hidden")) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 2 && r.height > 2;
-      };
+    const isVisible = (el) => {
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.display === "none") return false;
+      if (el.classList.contains("edge-cut-hidden") || el.classList.contains("callout-hidden")) return false;
+      const col = el.closest(".stage-col");
+      if (col?.classList.contains("col-clipped")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    };
 
       const worldEl = document.getElementById("world");
       const worldScale = (() => {

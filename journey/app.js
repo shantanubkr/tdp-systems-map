@@ -558,34 +558,7 @@
       world.querySelectorAll(".edge-cut-hidden").forEach((el) => el.classList.remove("edge-cut-hidden"));
       return;
     }
-    const vp = viewport.getBoundingClientRect();
-    const margin = MAP_EDGE_FADE_PX + 12;
-    const safeL = vp.left + MAP_EDGE_FADE_PX + 6;
-    const safeR = vp.right - MAP_EDGE_FADE_PX - 6;
-    world.querySelectorAll(".stage-col").forEach((col) => {
-      if (col.classList.contains("stage-current")) {
-        col.classList.remove("col-clipped");
-        return;
-      }
-      const r = col.getBoundingClientRect();
-      let full =
-        r.width > 12 &&
-        r.left >= vp.left + margin &&
-        r.right <= vp.right - margin;
-      if (full) {
-        for (const sel of [".stage-num", ".stage-name", ".intervention-callout"]) {
-          const el = col.querySelector(sel);
-          if (!el || el.classList.contains("callout-hidden")) continue;
-          const cr = el.getBoundingClientRect();
-          if (cr.width < 2 || cr.height < 2) continue;
-          if (cr.left < safeL - 0.5 || cr.right > safeR + 0.5) {
-            full = false;
-            break;
-          }
-        }
-      }
-      col.classList.toggle("col-clipped", !full);
-    });
+    applyStageColumnClip();
     syncCalloutFit();
   }
 
@@ -701,6 +674,43 @@
     }
     syncStripLabelMinScreen();
     syncEdgeClipLabels();
+    if (app.classList.contains("step-stage-focus")) {
+      applyStageColumnClip();
+      world.querySelectorAll(".stage-col.col-clipped .intervention-callout").forEach((c) => {
+        c.classList.add("callout-hidden");
+      });
+      syncEdgeClipLabels();
+    }
+  }
+
+  function applyStageColumnClip() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const vp = viewport.getBoundingClientRect();
+    const margin = MAP_EDGE_FADE_PX + 12;
+    const safeL = vp.left + MAP_EDGE_FADE_PX + 6;
+    const safeR = vp.right - MAP_EDGE_FADE_PX - 6;
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      if (col.classList.contains("stage-current")) {
+        col.classList.remove("col-clipped");
+        return;
+      }
+      const r = col.getBoundingClientRect();
+      let full =
+        r.width > 12 &&
+        r.left >= vp.left + margin &&
+        r.right <= vp.right - margin;
+      for (const sel of [".stage-num", ".stage-name", ".intervention-callout"]) {
+        const el = col.querySelector(sel);
+        if (!el || el.classList.contains("callout-hidden")) continue;
+        const cr = el.getBoundingClientRect();
+        if (cr.width < 2 || cr.height < 2) continue;
+        if (cr.left < safeL - 0.5 || cr.right > safeR + 0.5) {
+          full = false;
+          break;
+        }
+      }
+      col.classList.toggle("col-clipped", !full);
+    });
   }
 
   function syncPersonaPinboard(step) {
@@ -2122,13 +2132,12 @@
         syncNavButtons();
         syncInterventionLeaders();
         if (step.stage != null) {
-          syncStageColumnsInView();
+          alignPersonaPinboard(step);
+          enforcePersonaContentGap();
           scheduleStageLabelLayout();
         } else {
           syncOverviewPersonaScale();
         }
-        alignPersonaPinboard(step);
-        enforcePersonaContentGap();
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
       }
@@ -2165,7 +2174,6 @@
       refineY,
     });
     if (step.stage != null && !userNav) {
-      syncStageColumnsInView();
       alignPersonaPinboard(step);
     } else if (step.id === "overview" || step.id === "compare") {
       syncOverviewPersonaScale();
