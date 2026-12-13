@@ -760,33 +760,42 @@
     return { sx, sy };
   }
 
+  function focusColumnBlockerRect(stageIdx) {
+    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
+    if (!col) return null;
+    let best = null;
+    col.querySelectorAll(".intervention-callout, .sticky-note").forEach((el) => {
+      if (
+        el.classList.contains("callout-hidden") ||
+        el.classList.contains("callout-view-hidden") ||
+        el.classList.contains("callout-focus-hidden")
+      ) {
+        return;
+      }
+      if (getComputedStyle(el).visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return;
+      best = r;
+    });
+    return best;
+  }
+
   function placeOneLineToken(which, wx, wy, stageIdx) {
     const p = worldToViewport(wx, wy);
-    const originSx = p.x;
-    const originSy = p.y;
-    const anchor = which === "c" ? "above" : "below";
-    const safe = viewportSafeTokenBox();
-    const blockers = collectTokenBlockers(stageIdx);
-    let { sx, sy } = nudgeTokenFromBlockers(originSx, originSy, anchor, blockers, safe);
-    if (Math.abs(sy - originSy) > TOKEN_FOCUS_MAX_VERT) {
-      sy = originSy + Math.sign(sy - originSy) * TOKEN_FOCUS_MAX_VERT;
-    }
-    const dist = Math.hypot(sx - originSx, sy - originSy);
-    if (dist > TOKEN_MAX_NUDGE) {
-      const s = TOKEN_MAX_NUDGE / dist;
-      sx = originSx + (sx - originSx) * s;
-      sy = originSy + (sy - originSy) * s;
-    }
-    if (tokenHitsBlockers(sx, sy, anchor, blockers)) {
-      sx = originSx + (which === "c" ? -52 : 52);
-      sy = originSy;
-      if (tokenHitsBlockers(sx, sy, anchor, blockers)) {
-        const nudged = nudgeTokenFromBlockers(sx, sy, anchor, blockers, safe);
-        sx = nudged.sx;
-        sy =
-          Math.abs(nudged.sy - originSy) > TOKEN_FOCUS_MAX_VERT
-            ? originSy + Math.sign(nudged.sy - originSy) * TOKEN_FOCUS_MAX_VERT
-            : nudged.sy;
+    let anchor = which === "c" ? "above" : "below";
+    let sx = p.x;
+    let sy = p.y;
+    const blocker = focusColumnBlockerRect(stageIdx);
+    if (blocker) {
+      const vr = viewport.getBoundingClientRect();
+      const bx = (blocker.left + blocker.right) / 2 - vr.left;
+      const by = (blocker.top + blocker.bottom) / 2 - vr.top;
+      const TOKEN_SIDE = 46;
+      if (Math.abs(bx - p.x) >= Math.abs(by - p.y)) {
+        sx = p.x + (bx >= p.x ? -TOKEN_SIDE : TOKEN_SIDE);
+      } else {
+        sy = p.y + (by >= p.y ? -18 : 18);
+        anchor = by >= p.y ? "above" : "below";
       }
     }
     setLineTokenDom(which, sx, sy, anchor);
@@ -920,7 +929,11 @@
 
   function alignPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
-    if (board && !board.classList.contains("is-hidden") && step.id === "compare") {
+    if (
+      board &&
+      !board.classList.contains("is-hidden") &&
+      (step.id === "compare" || step.id === "overview" || step.id === "before-intro")
+    ) {
       alignPersonaPinboardToLanes(
         step,
         viewMode,
@@ -1331,9 +1344,13 @@
         el.style.removeProperty("font-size");
         return;
       }
-      const inWindow =
-        st.stage >= Math.max(0, focus - 2) && st.stage <= Math.min(STAGE_N - 1, focus + 2);
-      if (!inWindow) return;
+      if (stepIndex >= 4 && stepIndex <= 8) {
+        if (st.stage !== focus) return;
+      } else {
+        const inWindow =
+          st.stage >= Math.max(0, focus - 2) && st.stage <= Math.min(STAGE_N - 1, focus + 2);
+        if (!inWindow) return;
+      }
       if (st.stage === 6 && STAGE6_STICKY_HIDE_ON_STAGE_STEPS.has(stepIndex)) {
         el.style.visibility = "hidden";
         return;
@@ -1943,7 +1960,12 @@
   function syncPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
     if (!board) return;
-    const on = step.stage != null || step.id === "before-journey" || step.id === "compare";
+    const on =
+      step.stage != null ||
+      step.id === "before-journey" ||
+      step.id === "compare" ||
+      step.id === "overview" ||
+      step.id === "before-intro";
     board.classList.toggle("is-hidden", !on);
     board.setAttribute("aria-hidden", on ? "false" : "true");
     if (!on) return;
@@ -2230,15 +2252,41 @@
   function frustrationStageForStep(step) {
     if (step.stage != null) return step.stage;
     if (step.id === "before-journey") return beforeJourneyTokenStage;
-    if (step.id === "compare") return STAGE_N - 1;
+    if (step.id === "compare" || step.id === "overview" || step.id === "before-intro") {
+      return STAGE_N - 1;
+    }
     return 0;
   }
 
   function hideAfterInterventionsForStep(step) {
     return (
       viewMode === "before" &&
-      (step.id === "before-journey" || step.id === "before-intro")
+      (step.id === "before-journey" ||
+        step.id === "before-intro" ||
+        step.id === "overview" ||
+        step.id === "compare")
     );
+  }
+
+  function syncFocusColumnCallouts(step) {
+    const focus = step?.stage;
+    const on = focus != null && stepIndex >= 4 && stepIndex <= 8;
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      if (!on) {
+        co.classList.remove("callout-focus-hidden");
+        return;
+      }
+      const si = +co.dataset.stage;
+      co.classList.toggle("callout-focus-hidden", si !== focus);
+    });
+    const svg = document.getElementById("intervention-leaders");
+    if (svg && on) {
+      svg.querySelectorAll(".inv-leader-line").forEach((ln) => {
+        const x = parseFloat(ln.getAttribute("x1"));
+        const si = STAGE_X.findIndex((sx) => Math.abs(sx - x) < 1);
+        ln.style.opacity = si === focus ? "" : "0";
+      });
+    }
   }
 
   function syncAfterInterventionVisibility(step) {
@@ -2388,7 +2436,7 @@
       </defs>`;
     s += `<g id="stage-strip">`;
     for (let i = 0; i < STAGE_N - 1; i++) {
-      s += `<line class="path-strip" x1="${STAGE_X[i]}" y1="${stripY}" x2="${STAGE_X[i + 1]}" y2="${stripY}" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
+      s += `<line class="path-strip" x1="${STAGE_X[i]}" y1="${stripY}" x2="${STAGE_X[i + 1]}" y2="${stripY}" stroke="${INK}" stroke-width="2" stroke-linecap="butt"/>`;
     }
     s += `</g><g id="spine-layer"></g><g id="fr-layer"></g></svg>`;
 
@@ -2847,8 +2895,11 @@
       };
     }
     if (step && step.id === "overview") {
+      const pinW =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--persona-pin-w")) ||
+        LANE_RAIL_W;
       return {
-        left: 16,
+        left: pinW + 8,
         top: band + 8,
         right: sidebarOpen ? 380 + 16 : 16,
         bottom: 88,
@@ -3606,11 +3657,17 @@
         show = viewMode === "before" && (wide || step.id === "compare");
         if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
       } else if (viewMode === "before") {
-        show =
-          stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
+        if (detailOn && stepIndex >= 4 && stepIndex <= 8) {
+          show = stage === focus;
+        } else {
+          show =
+            stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
+        }
       }
       el.style.visibility = show ? "visible" : "hidden";
     });
+
+    syncFocusColumnCallouts(step);
 
     const compareLeg = document.getElementById("compare-legend");
     if (compareLeg) {

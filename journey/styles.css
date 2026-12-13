@@ -189,7 +189,9 @@ body::after {
   margin-top: -11px;
 }
 
-.app.step-stage-focus .viewport {
+.app.step-stage-focus .viewport,
+.app.step-overview .viewport,
+.app.step-compare .viewport {
   left: var(--persona-pin-w);
 }
 
@@ -913,7 +915,8 @@ body::after {
   pointer-events: none !important;
 }
 
-.intervention-callout.callout-view-hidden {
+.intervention-callout.callout-view-hidden,
+.intervention-callout.callout-focus-hidden {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -1018,17 +1021,9 @@ body::after {
 }
 
 .persona-rail {
-  transition: opacity 0.55s ease;
-  position: absolute;
-  left: 6px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transform: translateY(-50%);
-  z-index: 7;
-  max-width: 320px;
-  opacity: 1;
-  pointer-events: auto;
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .app.step-stage-focus .persona-rail {
@@ -1227,6 +1222,10 @@ body::after {
     left 0.82s cubic-bezier(0.45, 0, 0.55, 1),
     top 0.55s ease,
     height 0.55s ease;
+}
+
+.stage-focus-marker.is-hidden {
+  display: none !important;
 }
 
 .stage-focus-marker .stage-focus-pill {
@@ -1790,7 +1789,9 @@ body::after {
   z-index: 60;
 }
 
-.app.step-stage-focus .jump-nav {
+.app.step-stage-focus .jump-nav,
+.app.step-overview .jump-nav,
+.app.step-compare .jump-nav {
   left: calc(var(--persona-pin-w) + 8px);
 }
 
@@ -2481,7 +2482,8 @@ body::after {
 }
 
 .app.step-stage-focus .map-title-band.slide-chrome,
-.app.step-compare .map-title-band.slide-chrome {
+.app.step-compare .map-title-band.slide-chrome,
+.app.step-overview .map-title-band.slide-chrome {
   left: var(--persona-pin-w);
   padding-left: 14px;
   width: calc(100% - var(--persona-pin-w));
@@ -2575,12 +2577,14 @@ body::after {
   justify-content: center;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 460px;
+  max-width: 500px;
 }
 
 .people-hero {
   text-align: left;
-  padding: 18px 22px;
+  padding: 24px;
+  width: min(500px, 100%);
+  box-sizing: border-box;
   border: 3px solid var(--ink);
   border-radius: 16px;
   background: #ffffff;
@@ -2625,12 +2629,15 @@ body::after {
 .people-hero-name {
   margin: 0;
   font-family: var(--head);
-  font-size: clamp(28px, 2.8vw, 40px);
+  font-size: 40px;
   font-weight: 800;
   line-height: 1.05;
   white-space: nowrap;
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
 }
 
 .people-hero-role {
