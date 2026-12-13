@@ -60,6 +60,7 @@
   const MIN_NUM_NAME_GAP_SCREEN_PX = 6;
   const STAGE_LOCK_REF = 2;
   let stageLockedKyCache = null;
+  let stageFocusScreenCx = null;
 
   function interventionForStage(i) {
     return INTERVENTIONS.find((inv) => inv.stage === i);
@@ -453,6 +454,35 @@
 
   function invalidateStageLockedKy() {
     stageLockedKyCache = null;
+    stageFocusScreenCx = null;
+  }
+
+  function getStageFocusScreenCx() {
+    if (stageFocusScreenCx != null) return stageFocusScreenCx;
+    const vpr = viewport.getBoundingClientRect();
+    const v = camera.view();
+    stageFocusScreenCx = vpr.left + v.L + v.vw * STAGE_FOCUS_BIAS;
+    return stageFocusScreenCx;
+  }
+
+  function cameraXForStageFocus(stageIdx, k) {
+    const vpr = viewport.getBoundingClientRect();
+    return getStageFocusScreenCx() - vpr.left - STAGE_X[stageIdx] * k;
+  }
+
+  function ensureStageFocusCameraX() {
+    const step = D.presentation[stepIndex];
+    if (step.stage == null) return;
+    const locked = getStageLockedKy();
+    const x = cameraXForStageFocus(step.stage, locked.k);
+    const st = camera.getState();
+    if (
+      Math.abs(st.k - locked.k) > 0.0001 ||
+      Math.abs(st.y - locked.y) > 0.1 ||
+      Math.abs(st.x - x) > 0.5
+    ) {
+      camera.setState({ k: locked.k, y: locked.y, x });
+    }
   }
 
   function getStageLockedKy() {
@@ -470,11 +500,6 @@
     const y = stageCameraY(refStage, "before", k, x);
     stageLockedKyCache = { k, y };
     return stageLockedKyCache;
-  }
-
-  function cameraXForStageFocus(stageIdx, k) {
-    const v = camera.view();
-    return v.L + v.vw * STAGE_FOCUS_BIAS - STAGE_X[stageIdx] * k;
   }
 
   function cameraTargetForStep(step) {
@@ -574,17 +599,9 @@
 
   function enforcePersonaContentGap() {
     if (!app.classList.contains("step-stage-focus")) return;
-    const minLeft = personaRailScreenRight() + PERSONA_CONTENT_GAP_PX;
-    let contentL = leftmostMapGraphicScreenLeft();
-    let guard = 0;
-    while (contentL < minLeft - 0.5 && guard < 6) {
-      const deficit = minLeft - contentL;
-      const st = camera.getState();
-      camera.setState({ ...st, x: st.x + deficit });
-      contentL = leftmostMapGraphicScreenLeft();
-      guard += 1;
-    }
-    if (guard > 0) scheduleStageLabelLayout();
+    ensureStageFocusCameraX();
+    applyStageColumnClip("clip-only");
+    scheduleStageLabelLayout();
   }
 
   let stageLabelLayoutToken = 0;
@@ -2522,12 +2539,13 @@
     });
 
     world.querySelectorAll(".sticky-note").forEach((el) => {
-      if (el.style.visibility === "hidden") return;
       const si = +el.dataset.sticky;
       const stage = D.stickies[si]?.stage;
-      let show = viewMode === "before" && (wide || step.id === "compare");
-      if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
-      if (detailOn && stage === 6) show = false;
+      let show = false;
+      if (!detailOn) {
+        show = viewMode === "before" && (wide || step.id === "compare");
+        if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
+      }
       el.style.visibility = show ? "visible" : "hidden";
     });
 
@@ -2720,6 +2738,7 @@
         if (layoutTo) applyStageLayoutSnapshot(layoutTo);
         syncStageFocusLayoutComplete(step);
         alignPersonaPinboard(step);
+        ensureStageFocusCameraX();
         enforcePersonaContentGap();
         scheduleStageLabelLayout();
       } else {
@@ -2911,7 +2930,10 @@
     drag = null;
     world.classList.remove("dragging");
     const step = D.presentation[stepIndex];
-    if (step.stage != null) enforcePersonaContentGap();
+    if (step.stage != null) {
+      ensureStageFocusCameraX();
+      enforcePersonaContentGap();
+    }
     try {
       viewport.releasePointerCapture(e.pointerId);
     } catch (_) {}
@@ -2924,6 +2946,7 @@
     const step = D.presentation[stepIndex];
     if (step.stage != null) {
       camera.setState(cameraTargetForStep(step));
+      ensureStageFocusCameraX();
       syncStageFocusLayoutComplete(step);
       alignPersonaPinboard(step);
       enforcePersonaContentGap();
