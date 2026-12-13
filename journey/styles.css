@@ -219,7 +219,8 @@ body::after {
 }
 
 .app.view-after .stage-col.grey-stage .stage-icons {
-  display: none;
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .title-slot {
