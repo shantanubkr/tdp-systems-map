@@ -343,6 +343,24 @@
     renderQuoteRail(D.stages[stageIdx]);
   }
 
+  function fitStageLayout() {
+    if (!app.classList.contains("step-stage") || storyScene.classList.contains("is-people")) {
+      return;
+    }
+    const sceneH = storyScene.clientHeight;
+    if (sceneH < 80) return;
+    const quote = app.classList.contains("has-quotes-below");
+    const tight = quote && app.classList.contains("has-intervention");
+    const target = quote ? 200 : 240;
+    const floor = tight ? 178 : quote ? 180 : 200;
+    const scale = tight ? 0.52 : 0.58;
+    const imgH = Math.min(target, Math.max(floor, Math.floor(sceneH * scale)));
+    actorCImg.style.height = `${imgH}px`;
+    actorAImg.style.height = `${imgH}px`;
+    const propPct = Math.min(46, 20 + (imgH / sceneH) * 42);
+    sceneProps.style.bottom = `${propPct}%`;
+  }
+
   function renderStep() {
     const step = D.presentation[stepIndex];
     const isPeople = step.id === "people";
@@ -413,9 +431,12 @@
         "has-intervention",
         !interventionBanner.classList.contains("is-hidden")
       );
+      requestAnimationFrame(fitStageLayout);
     }
     writeUrl();
   }
+
+  window.addEventListener("resize", () => requestAnimationFrame(fitStageLayout));
 
   function goStep(nextIndex) {
     if (transitionLock) return;
