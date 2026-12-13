@@ -1529,17 +1529,25 @@
     }
   }
 
+  function applyGaugeMarker(marker, v) {
+    if (!marker) return;
+    marker.style.top = `${(1 - v) * 100}%`;
+    marker.style.background = frColor(v);
+  }
+
   function syncPersonaGauges(step) {
     const si = frustrationStageForStep(step);
     world.querySelectorAll(".persona-rail").forEach((rail) => {
-      const which = rail.dataset.which;
-      const v = frustrationVals(which, viewMode)[si];
-      const marker = rail.querySelector(".fg-marker");
-      if (marker) {
-        marker.style.top = `${(1 - v) * 100}%`;
-        marker.style.background = frColor(v);
-      }
+      const v = frustrationVals(rail.dataset.which, viewMode)[si];
+      applyGaugeMarker(rail.querySelector(".fg-marker"), v);
     });
+    const board = document.getElementById("persona-pinboard");
+    if (board && !board.classList.contains("is-hidden")) {
+      board.querySelectorAll(".pin-persona").forEach((pin) => {
+        const v = frustrationVals(pin.dataset.which, viewMode)[si];
+        applyGaugeMarker(pin.querySelector(".fg-marker"), v);
+      });
+    }
   }
 
   let morphAnim = 0;
@@ -1622,6 +1630,12 @@
     const t0 = performance.now();
     const focusStage = frustrationStageForStep(step);
 
+    if (stagePanelMode === "stage" && step.stage != null) {
+      syncPanelHead(step.stage);
+      syncStagePanelFoot(step);
+      refreshStagePanelContent(step, true);
+    }
+
     world.querySelectorAll(".stage-col").forEach((col) => {
       const i = +col.dataset.stage;
       if (stageContentDiffers(i, fromView, toView)) {
@@ -1695,7 +1709,6 @@
         syncBottomBarTitle(step);
         if (stagePanelMode === "stage" && step.stage != null) {
           syncPanelHead(step.stage);
-          refreshStagePanelContent(step, false);
         }
         if (step.stage != null) {
           syncStageColumnsInView();
@@ -1903,46 +1916,87 @@
     }
     stagePanelMode = "artefact";
     closeStagePanelOverlay();
-    syncPanelHead(step.stage);
-    document.getElementById("stage-panel-body").innerHTML = htmlArtefactPanel(key, step.stage);
+    syncPanelHead(step.stage, a.name);
     syncStagePanelFoot(null);
-    document.getElementById("stage-panel-back")?.addEventListener("click", () => {
-      stagePanelMode = "stage";
-      syncStagePanel(step);
-    });
+    const artefactHtml = htmlArtefactPanel(key, step.stage);
+    swapPanelBody(artefactHtml);
+    const wireBack = () => {
+      document.getElementById("stage-panel-back")?.addEventListener(
+        "click",
+        () => {
+          stagePanelMode = "stage";
+          syncPanelHead(step.stage);
+          syncStagePanelFoot(step);
+          swapPanelBody(buildStagePanelBodyHtml(step));
+          const scroll = document.getElementById("stage-panel-scroll");
+          if (scroll) scroll.scrollTop = 0;
+          updatePanelScrollFade();
+        },
+        { once: true }
+      );
+    };
+    if (prefersReducedMotion()) wireBack();
+    else window.setTimeout(wireBack, PANEL_FADE_OUT_MS + PANEL_FADE_IN_MS + 20);
   }
 
-  function crossfadePanelBody(html) {
+  const PANEL_FADE_OUT_MS = 120;
+  const PANEL_FADE_IN_MS = 180;
+  const PANEL_SETTLE_PX = 5;
+  let panelSwapToken = 0;
+
+  function swapPanelBody(html) {
     const stack = document.getElementById("panel-body-stack");
     if (!stack) return;
-    const active = stack.querySelector(".panel-pane.is-active");
+    const active =
+      stack.querySelector(".panel-pane.is-active") ||
+      document.getElementById("stage-panel-body");
     if (!active) return;
+
+    panelSwapToken += 1;
+    const token = panelSwapToken;
     cancelAnimationFrame(panelFadeAnim);
-    stack.style.minHeight = `${active.offsetHeight}px`;
-    const incoming = document.createElement("div");
-    incoming.className = "stage-panel-body panel-pane panel-pane-incoming";
-    incoming.innerHTML = html;
-    stack.appendChild(incoming);
-    active.classList.remove("is-active");
-    active.classList.add("panel-pane-outgoing");
-    const t0 = performance.now();
-    const dur = 280;
-    function frame(now) {
-      const e = Math.min(1, (now - t0) / dur);
-      const eased = easeInOut(e);
-      active.style.opacity = String(Math.max(0.5, 1 - eased));
-      incoming.style.opacity = String(Math.max(0.5, eased));
-      if (e < 1) {
-        panelFadeAnim = requestAnimationFrame(frame);
-      } else {
-        active.remove();
-        incoming.id = "stage-panel-body";
-        incoming.className = "stage-panel-body panel-pane is-active";
-        incoming.style.opacity = "1";
-        stack.style.minHeight = "";
-      }
+
+    if (prefersReducedMotion()) {
+      active.id = "stage-panel-body";
+      active.className = "stage-panel-body panel-pane is-active";
+      active.style.opacity = "";
+      active.style.transform = "";
+      active.innerHTML = html;
+      updatePanelScrollFade();
+      return;
     }
-    panelFadeAnim = requestAnimationFrame(frame);
+
+    stack.style.minHeight = `${active.offsetHeight}px`;
+    active.classList.remove("is-active");
+    active.classList.add("panel-pane-fading-out");
+    active.style.opacity = "0";
+
+    window.setTimeout(() => {
+      if (token !== panelSwapToken) return;
+      active.remove();
+      const incoming = document.createElement("div");
+      incoming.id = "stage-panel-body";
+      incoming.className = "stage-panel-body panel-pane is-active panel-pane-fading-in";
+      incoming.innerHTML = html;
+      incoming.style.opacity = "0";
+      incoming.style.transform = `translateY(${PANEL_SETTLE_PX}px)`;
+      stack.appendChild(incoming);
+      stack.style.minHeight = "";
+
+      requestAnimationFrame(() => {
+        if (token !== panelSwapToken) return;
+        incoming.style.opacity = "1";
+        incoming.style.transform = "translateY(0)";
+      });
+
+      window.setTimeout(() => {
+        if (token !== panelSwapToken) return;
+        incoming.classList.remove("panel-pane-fading-in");
+        incoming.style.opacity = "";
+        incoming.style.transform = "";
+        updatePanelScrollFade();
+      }, PANEL_FADE_IN_MS);
+    }, PANEL_FADE_OUT_MS);
   }
 
   function refreshStagePanelContent(step, animate) {
@@ -1951,7 +2005,7 @@
     syncStagePanelFoot(step);
     const html = buildStagePanelBodyHtml(step);
     if (animate && !prefersReducedMotion()) {
-      crossfadePanelBody(html);
+      swapPanelBody(html);
     } else {
       const body = document.getElementById("stage-panel-body");
       if (body) body.innerHTML = html;

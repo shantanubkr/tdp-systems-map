@@ -301,6 +301,57 @@ async function auditPage(page) {
         }
       }
 
+      const data = window.JOURNEY_DATA;
+      if (stageFocus && data) {
+        const col = document.querySelector(".stage-current");
+        const si = col ? +col.dataset.stage : -1;
+        const view = appEl?.classList.contains("view-after") ? "after" : "before";
+        if (si >= 0) {
+          ["c", "a"].forEach((which) => {
+            const lane =
+              which === "c" ? data.complainant.frustration : data.accused.frustration;
+            const expected = view === "after" ? lane.after[si] : lane.today[si];
+            const marker = document.querySelector(
+              `.pin-persona[data-which="${which}"] .fg-marker`
+            );
+            if (!marker) return;
+            const topPct = parseFloat(marker.style.top || "");
+            const expectedTop = (1 - expected) * 100;
+            if (!Number.isFinite(topPct) || Math.abs(topPct - expectedTop) > 1.5) {
+              issues.push(
+                `gauge-value:${which}:stage${si}:${view}:exp${expectedTop.toFixed(1)}:got${String(topPct)}`
+              );
+            }
+          });
+        }
+      }
+
+      const compareMode = appEl?.classList.contains("step-compare");
+      const minAnchorGapPx = 12;
+      if (compareMode) {
+        for (let i = 0; i < 8; i++) {
+          for (const which of ["c", "a"]) {
+            const beforeDot = document.querySelector(
+              `.fr-compare-before-${which}-dot[data-stage="${i}"]`
+            );
+            const afterDot = document.querySelector(
+              `.fr-compare-after-${which}-dot[data-stage="${i}"]`
+            );
+            if (!beforeDot || !afterDot) continue;
+            const br = beforeDot.getBoundingClientRect();
+            const ar = afterDot.getBoundingClientRect();
+            const dy = Math.abs((br.top + br.bottom) / 2 - (ar.top + ar.bottom) / 2);
+            if (i === 0) {
+              if (dy > 4) {
+                issues.push(`anchor-col1-split:col${i + 1}:${which}:${dy.toFixed(1)}px`);
+              }
+            } else if (dy + 0.5 < minAnchorGapPx) {
+              issues.push(`anchor-same-y:col${i + 1}:${which}:${dy.toFixed(1)}px`);
+            }
+          }
+        }
+      }
+
       const focus = document.querySelector(".stage-current .stage-name");
       return {
         issues,
@@ -368,6 +419,35 @@ async function auditFreshLoads(page, vParam) {
   return fresh;
 }
 
+async function visiblePanelPanes(page) {
+  return page.evaluate(() => {
+    const panes = [...document.querySelectorAll("#panel-body-stack .panel-pane")];
+    const visible = panes.filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02);
+    return { total: panes.length, visible: visible.length };
+  });
+}
+
+async function auditPanelTransition(page, vParam) {
+  await page.goto(`${baseUrl}?step=4${vParam}`, {
+    waitUntil: "networkidle",
+    timeout: 90000,
+  });
+  await page.waitForTimeout(2000);
+  await page.click("#btn-next");
+  const issues = [];
+  let elapsed = 0;
+  for (const target of [30, 70, 110, 160, 220, 300]) {
+    await page.waitForTimeout(target - elapsed);
+    elapsed = target;
+    const { visible, total } = await visiblePanelPanes(page);
+    if (visible > 1) {
+      issues.push(`panel-multi-visible:t${target}:${visible}/${total}`);
+    }
+  }
+  await page.waitForTimeout(400);
+  return { issues, mode: "panel-transition" };
+}
+
 async function main() {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 780 } });
@@ -386,8 +466,9 @@ async function main() {
     }
   }
   const fresh = await auditFreshLoads(page, vParam);
+  const panelTransition = await auditPanelTransition(page, vParam);
   await browser.close();
-  const all = [...results, ...fresh];
+  const all = [...results, ...fresh, panelTransition];
   const failed = all.filter((r) => r.issues.length > 0 || r.focusEllipsis);
   console.log(
     JSON.stringify({ pass: failed.length === 0, failed: failed.length, results, fresh }, null, 2)
