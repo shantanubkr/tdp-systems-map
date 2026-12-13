@@ -13,7 +13,7 @@
   --lav: #e2d0d4;
   --sans: "Bricolage Grotesque", system-ui, sans-serif;
   --head: Inter, system-ui, sans-serif;
-  --laser-nav-h: 52px;
+  --laser-nav-h: 56px;
   --nav: 54px;
   --sidebar-w: 380px;
   --stage-panel-w: 388px;
@@ -1582,9 +1582,9 @@ body::after {
 }
 
 .laser-seg {
-  flex: 1 1 4px;
-  min-width: 3px;
-  max-width: 14px;
+  flex: 0 0 5px;
+  min-width: 4px;
+  max-width: 8px;
   align-self: center;
   height: 2px;
   margin: 0 1px;
@@ -1595,13 +1595,13 @@ body::after {
 
 .laser-step {
   font-family: var(--sans);
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 2px 3px 3px;
+  padding: 2px 4px 4px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -1622,19 +1622,21 @@ body::after {
 
 .laser-num {
   font-family: var(--head);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   opacity: 0.9;
+  line-height: 1.1;
 }
 
 .laser-name {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   text-align: center;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: none;
+  line-height: 1.15;
 }
 
 .line-token-layer {
@@ -1642,6 +1644,7 @@ body::after {
   inset: 0;
   pointer-events: none;
   z-index: 18;
+  overflow: hidden;
 }
 
 .line-token-layer.is-hidden {
@@ -1659,8 +1662,8 @@ body::after {
 .line-token img {
   display: block;
   width: auto;
-  height: 60px;
-  max-width: 52px;
+  height: 56px;
+  max-width: 48px;
   object-fit: contain;
   filter: drop-shadow(2px 3px 0 #47000840);
 }
