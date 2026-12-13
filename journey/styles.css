@@ -98,7 +98,7 @@ body::after {
   width: var(--persona-pin-w);
   z-index: 25;
   pointer-events: none;
-  background: var(--cream);
+  background: #ffffff;
   border-right: 1px solid #4700081c;
   box-sizing: border-box;
   padding: 0 var(--persona-rail-pad);
@@ -163,6 +163,10 @@ body::after {
 .persona-pinboard .lane-name {
   font-size: 20px !important;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: none;
 }
 
 .persona-pinboard .fr-gauge-prominent {
@@ -416,6 +420,14 @@ body::after {
   display: inline-block;
   -webkit-line-clamp: unset;
   -webkit-box-orient: unset;
+}
+
+.app.step-overview .strip-band-label .stage-name,
+.app.step-compare .strip-band-label .stage-name {
+  background: #ffffff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px #ffffff;
 }
 
 .app.step-overview .stage-num,
@@ -839,7 +851,7 @@ body::after {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
-  background: #fef0d5f0;
+  background: #ffffff;
   padding: 8px 12px 9px;
   border-radius: 8px;
   border: 2px solid var(--ink);
@@ -862,13 +874,12 @@ body::after {
 }
 
 .lg-before::before {
-  background: var(--ink);
+  background: linear-gradient(90deg, #ef4444, #f97316);
 }
 
 .lg-after::before {
-  height: 0;
-  border-top: 4px dashed var(--ink);
-  opacity: 0.92;
+  background: #22c55e;
+  opacity: 0.95;
 }
 
 .intervention-callout.callout-nudge-left {
@@ -882,6 +893,11 @@ body::after {
 }
 
 .intervention-callout.callout-hidden {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.intervention-callout.callout-view-hidden {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -1002,6 +1018,14 @@ body::after {
 .app.step-stage-focus .persona-rail {
   opacity: 0;
   pointer-events: none;
+}
+
+.app.step-compare .persona-rail,
+.app.step-personas .persona-rail,
+.app.step-before-wide .persona-rail {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .persona-pinboard:not(.is-hidden) {
@@ -2480,6 +2504,16 @@ body::after {
   opacity: 0.32;
 }
 
+.app.step-personas .persona-rail,
+.app.step-personas .lane-name {
+  display: none !important;
+}
+
+.app.step-personas .persona-rail,
+.app.step-personas .lane-name {
+  display: none !important;
+}
+
 .people-slide {
   position: absolute;
   left: 0;
@@ -2502,9 +2536,9 @@ body::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(32px, 6vw, 72px);
+  gap: clamp(40px, 5vw, 64px);
   width: 100%;
-  max-width: 920px;
+  max-width: 980px;
   margin: 0 auto;
 }
 
@@ -2512,51 +2546,57 @@ body::after {
   display: flex;
   align-items: stretch;
   justify-content: center;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 420px;
+  max-width: 460px;
 }
 
 .people-hero {
   text-align: left;
-  padding: 16px 18px;
+  padding: 18px 22px;
   border: 3px solid var(--ink);
   border-radius: 16px;
-  background: var(--cream);
+  background: #ffffff;
   box-shadow: var(--shadow);
   min-width: 0;
   flex: 1 1 auto;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+  min-height: 204px;
 }
 
 .people-card-portrait-wrap {
-  align-self: flex-start;
-  margin: 0 0 12px;
+  flex: 0 0 180px;
+  width: 180px;
+  height: 180px;
+  margin: 0;
   border: 2px solid var(--ink);
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--cream);
+  background: #f4f4f4;
   line-height: 0;
-  max-width: 100%;
 }
 
 .people-card-portrait {
   display: block;
-  height: clamp(160px, 20vh, 200px);
-  width: auto;
-  max-width: min(100%, 168px);
+  width: 100%;
+  height: 100%;
+  max-width: none;
   object-fit: cover;
-  object-position: center 12%;
+  object-position: center 18%;
 }
 
 .people-hero-name {
   margin: 0;
   font-family: var(--head);
-  font-size: clamp(40px, 4vw, 52px);
+  font-size: clamp(28px, 2.8vw, 40px);
   font-weight: 800;
   line-height: 1.05;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .people-hero-role {

@@ -355,14 +355,16 @@
     const baseStrip = columnStripForMode("overview");
     const iconsTop = baseStrip.iconsTop;
 
+    const onStrip = app.classList.contains("step-compare") || app.classList.contains("step-overview");
     cols.forEach((col) => {
       const slot = col.querySelector(".title-slot");
       const num = col.querySelector(".stage-num");
       const icons = col.querySelector(".stage-icons");
-      const nameTop = iconsTop - gapNameIconsW - h;
+      const nameTop = onStrip ? stripY - h / 2 : iconsTop - gapNameIconsW - h;
       if (slot) {
         slot.style.top = `${nameTop}px`;
         slot.style.height = `${h}px`;
+        slot.classList.toggle("strip-band-label", onStrip);
       }
       const numTop = nameTop - GAP_NUM_NAME - STAGE_NUM_H;
       if (num) num.style.top = `${numTop}px`;
@@ -719,7 +721,8 @@
     el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
   }
 
-  const TOKEN_MAX_NUDGE = 112;
+  const TOKEN_MAX_NUDGE = 72;
+  const TOKEN_FOCUS_MAX_VERT = 22;
 
   function tokenHitsBlockers(sx, sy, anchor, blockers) {
     const box = tokenScreenBox(sx, sy, anchor);
@@ -759,32 +762,29 @@
     const p = worldToViewport(wx, wy);
     const originSx = p.x;
     const originSy = p.y;
+    const anchor = which === "c" ? "above" : "below";
     const safe = viewportSafeTokenBox();
     const blockers = collectTokenBlockers(stageIdx);
-    const anchorOrder = which === "c" ? ["above", "center", "below"] : ["below", "center", "above"];
-    let placed = null;
-    for (const anchor of anchorOrder) {
-      let { sx, sy } = nudgeTokenFromBlockers(originSx, originSy, anchor, blockers, safe);
-      const dist = Math.hypot(sx - originSx, sy - originSy);
-      if (dist > TOKEN_MAX_NUDGE) {
-        const s = TOKEN_MAX_NUDGE / dist;
-        sx = originSx + (sx - originSx) * s;
-        sy = originSy + (sy - originSy) * s;
-      }
-      if (!tokenHitsBlockers(sx, sy, anchor, blockers)) {
-        placed = { sx, sy, anchor };
-        break;
-      }
-      if (!placed) placed = { sx, sy, anchor };
+    let { sx, sy } = nudgeTokenFromBlockers(originSx, originSy, anchor, blockers, safe);
+    if (Math.abs(sy - originSy) > TOKEN_FOCUS_MAX_VERT) {
+      sy = originSy + Math.sign(sy - originSy) * TOKEN_FOCUS_MAX_VERT;
     }
-    if (placed && tokenHitsBlockers(placed.sx, placed.sy, placed.anchor, blockers)) {
-      let { sx, sy } = nudgeTokenFromBlockers(placed.sx, placed.sy, placed.anchor, blockers, safe);
-      if (!tokenHitsBlockers(sx, sy, placed.anchor, blockers)) {
-        placed = { sx, sy, anchor: placed.anchor };
-      }
+    const dist = Math.hypot(sx - originSx, sy - originSy);
+    if (dist > TOKEN_MAX_NUDGE) {
+      const s = TOKEN_MAX_NUDGE / dist;
+      sx = originSx + (sx - originSx) * s;
+      sy = originSy + (sy - originSy) * s;
     }
-    setLineTokenDom(which, placed.sx, placed.sy, placed.anchor);
-    return placed;
+    if (tokenHitsBlockers(sx, sy, anchor, blockers)) {
+      const nudged = nudgeTokenFromBlockers(sx, sy, anchor, blockers, safe);
+      sx = nudged.sx;
+      sy =
+        Math.abs(nudged.sy - originSy) > TOKEN_FOCUS_MAX_VERT
+          ? originSy + Math.sign(nudged.sy - originSy) * TOKEN_FOCUS_MAX_VERT
+          : nudged.sy;
+    }
+    setLineTokenDom(which, sx, sy, anchor);
+    return { sx, sy, anchor };
   }
 
   function separateLineTokens() {
@@ -897,7 +897,7 @@
   function alignPersonaPinboardToLanes(step, view, valsC, valsA) {
     const board = document.getElementById("persona-pinboard");
     if (!board || board.classList.contains("is-hidden")) return;
-    const si = step.stage != null ? step.stage : frustrationStageForStep(step);
+    const si = frustrationStageForStep(step);
     const st = camera.getState();
     const vpr = viewport.getBoundingClientRect();
     const br = board.getBoundingClientRect();
@@ -914,6 +914,16 @@
 
   function alignPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
+    if (board && !board.classList.contains("is-hidden") && step.id === "compare") {
+      alignPersonaPinboardToLanes(
+        step,
+        viewMode,
+        frustrationVals("c", viewMode),
+        frustrationVals("a", viewMode)
+      );
+      enforcePersonaContentGap();
+      return;
+    }
     if (board && !board.classList.contains("is-hidden") && (step.stage != null || step.id === "before-journey")) {
       const vpr = viewport.getBoundingClientRect();
       const br = board.getBoundingClientRect();
@@ -1679,7 +1689,20 @@
   }
 
   function syncCalloutFit() {
-    syncCalloutPresentation(D.presentation[stepIndex]);
+    const stepNow = D.presentation[stepIndex];
+    syncCalloutPresentation(stepNow);
+    if (hideAfterInterventionsForStep(stepNow)) {
+      world.querySelectorAll(".intervention-callout").forEach((c) => {
+        c.classList.add("callout-view-hidden");
+      });
+      const svg = document.getElementById("intervention-leaders");
+      if (svg) svg.innerHTML = "";
+      syncOverviewMapTypography();
+      return;
+    }
+    world.querySelectorAll(".intervention-callout").forEach((c) => {
+      c.classList.remove("callout-view-hidden");
+    });
     world.querySelectorAll(".intervention-callout").forEach((c) => {
       if (!app.classList.contains("step-stage-focus")) {
         c.classList.remove("callout-hidden");
@@ -1749,7 +1772,6 @@
     syncStageStripTypography();
     syncStageMapLines();
     syncEdgeClipLabels();
-    const stepNow = D.presentation[stepIndex];
     if (stepNow && mapColumnLabelsShowAll(stepNow)) syncMapColumnLabels(stepNow);
     if (app.classList.contains("step-stage-focus")) {
       applyStageColumnClip("clip-only");
@@ -1908,7 +1930,7 @@
   function syncPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
     if (!board) return;
-    const on = step.stage != null || step.id === "before-journey";
+    const on = step.stage != null || step.id === "before-journey" || step.id === "compare";
     board.classList.toggle("is-hidden", !on);
     board.setAttribute("aria-hidden", on ? "false" : "true");
     if (!on) return;
@@ -2070,28 +2092,44 @@
     return out;
   }
 
-  function laneDenseAnchors(vals, band, before) {
+  function laneHash(which, seg, mid, salt) {
+    let h =
+      (which === "c" ? 0x9e3779b9 : 0x6a09e667) ^ (seg * 374761393) ^ (mid * 668265263) ^ salt;
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function laneDenseAnchors(vals, band, before, which) {
+    const key = which === "a" ? "a" : "c";
     const base = vals.map((v, i) => ({ x: STAGE_X[i], y: valueToY(band, v) }));
     const dense = [base[0]];
     for (let i = 0; i < base.length - 1; i++) {
       const a = base[i];
       const b = base[i + 1];
-      const steps = before ? 8 : 6;
-      for (let j = 1; j <= steps; j++) {
-        const t = j / (steps + 1);
+      const midCount = 3 + Math.floor(laneHash(key, i, 0, before ? 11 : 22) * 3);
+      for (let j = 1; j <= midCount; j++) {
+        const t = j / (midCount + 1);
         const x = a.x + (b.x - a.x) * t;
-        const baseY = a.y + (b.y - a.y) * t;
-        const amp = before ? 20 + (j % 3) * 6 : 14 + (j % 2) * 5;
-        const wave = Math.sin(t * Math.PI) * amp * (j % 2 === 0 ? 1 : -0.9);
-        dense.push({ x, y: clampBandY(baseY + wave, band) });
+        const chordY = a.y + (b.y - a.y) * t;
+        const rA = laneHash(key, i, j, before ? 5 : 9);
+        const rB = laneHash(key, i, j + 17, before ? 3 : 7);
+        const amp = 10 + rA * 15;
+        const sign = rB > 0.48 ? 1 : -1;
+        const soften = 0.45 + laneHash(key, i, j + 31, 1) * 0.55;
+        const y = chordY + sign * amp * soften;
+        dense.push({ x, y: clampBandY(y, band) });
       }
       dense.push(b);
     }
     return dense;
   }
 
-  function lanePts(vals, band, before, _which) {
-    const smooth = resampleCatmullRom(laneDenseAnchors(vals, band, before), 7);
+  function lanePts(vals, band, before, which) {
+    const smooth = resampleCatmullRom(laneDenseAnchors(vals, band, before, which), 6);
     return smooth.map((p) => ({ x: p.x, y: clampBandY(p.y, band) }));
   }
 
@@ -2179,7 +2217,24 @@
   function frustrationStageForStep(step) {
     if (step.stage != null) return step.stage;
     if (step.id === "before-journey") return beforeJourneyTokenStage;
+    if (step.id === "compare") return STAGE_N - 1;
     return 0;
+  }
+
+  function hideAfterInterventionsForStep(step) {
+    return (
+      viewMode === "before" &&
+      (step.id === "before-journey" || step.id === "before-intro")
+    );
+  }
+
+  function syncAfterInterventionVisibility(step) {
+    const hide = hideAfterInterventionsForStep(step);
+    world.querySelectorAll(".intervention-callout").forEach((co) => {
+      co.classList.toggle("callout-view-hidden", hide);
+    });
+    const svg = document.getElementById("intervention-leaders");
+    if (svg) svg.style.opacity = hide ? "0" : "";
   }
 
   function viewKey(mView) {
@@ -2418,7 +2473,7 @@
         const y1 = a.y + (b.y - a.y) * t1;
         const vm = frAtX((x0 + x1) * 0.5, vals);
         const col = frColorInterp(vm);
-        const dash = compareAfter ? ` stroke-dasharray="10 7"` : "";
+        const dash = "";
         html += `<line class="fr-seg ${cls}" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${lineOp}"${dash}/>`;
       }
     }
@@ -2495,7 +2550,7 @@
           const isAfter = vk === "after";
           const spineFocus = focusStage < 0 || i === focusStage;
           const op = compare ? (isAfter ? 0.38 : 0.52) : spineFocus ? 0.48 : 0.22;
-          const dash = compare && isAfter ? ' stroke-dasharray="10 7"' : "";
+          const dash = "";
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
         });
@@ -2768,8 +2823,11 @@
       };
     }
     if (step && step.id === "compare") {
+      const pinW =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--persona-pin-w")) ||
+        LANE_RAIL_W;
       return {
-        left: 12,
+        left: pinW + 8,
         top: band + 6,
         right: 12,
         bottom: 48,
@@ -3055,8 +3113,9 @@
     const fill = (heroId, p) => {
       const el = document.getElementById(heroId);
       if (!el) return;
+      const src = bust(personaPortrait(p).startsWith("assets/") ? `./${personaPortrait(p)}` : personaPortrait(p));
       el.innerHTML = `<div class="people-card-portrait-wrap" aria-hidden="true">
-          <img class="people-card-portrait" src="${bust(`./${personaPortrait(p)}`)}" alt="" />
+          <img class="people-card-portrait" src="${src}" alt="" width="180" height="180" decoding="async" />
         </div>
         <h2 class="people-hero-name">${esc(p.title)}</h2>`;
     };
@@ -3460,6 +3519,8 @@
   }
 
   function applyContent() {
+    const step = D.presentation[stepIndex];
+    syncAfterInterventionVisibility(step);
     D.stages.forEach((st, i) => {
       const col = world.querySelector(`.stage-col[data-stage="${i}"]`);
       if (!col) return;
@@ -3566,6 +3627,7 @@
       if (detailOn) syncCalloutFit();
     }
     syncQuotePins();
+    syncAfterInterventionVisibility(step);
 
     closePersonaModal();
 
