@@ -8,7 +8,7 @@ const outDir =
   process.argv[4] || `/opt/cursor/artifacts/journey-visual-${build || "local"}`;
 const vParam = build ? `&v=${build}` : "";
 
-const steps = [3, 5, 8, 10];
+const steps = [3, 8, 9, 10];
 
 await mkdir(outDir, { recursive: true });
 const browser = await chromium.launch();
