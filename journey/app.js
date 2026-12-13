@@ -743,6 +743,8 @@
   }
 
   const STICKY_LINE_DOT_GAP_PX = 8;
+  /** URL steps 7–9 (presentation index 6–8): complainant line leaves no clear slot for the stage-6 sticky. */
+  const STAGE6_STICKY_HIDE_ON_STAGE_STEPS = new Set([6, 7, 8]);
 
   function distPointToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
@@ -801,6 +803,43 @@
     return true;
   }
 
+  function stickyNoteClearOfComplainantGeometry(r, gapPx) {
+    for (const dot of world.querySelectorAll('#fr-layer .fr-dot[data-which="c"]')) {
+      const cs = getComputedStyle(dot);
+      if (parseFloat(cs.opacity) < 0.08) continue;
+      const br = dot.getBoundingClientRect();
+      if (br.width < 1 && br.height < 1) continue;
+      if (rectsOverlapPad(r, br, gapPx)) return false;
+    }
+    const vpr = viewport.getBoundingClientRect();
+    const k = layoutZoomK();
+    const cam = camera.getState();
+    const toScreen = (wx, wy) => ({
+      x: vpr.left + cam.x + wx * k,
+      y: vpr.top + cam.y + wy * k,
+    });
+    const samples = stickySamplePoints(r);
+    for (const seg of world.querySelectorAll("#fr-layer .fr-seg.fr-main-c")) {
+      const cs = getComputedStyle(seg);
+      if (parseFloat(cs.opacity) < 0.08) continue;
+      const wx1 = parseFloat(seg.getAttribute("x1"));
+      const wy1 = parseFloat(seg.getAttribute("y1"));
+      const wx2 = parseFloat(seg.getAttribute("x2"));
+      const wy2 = parseFloat(seg.getAttribute("y2"));
+      if (![wx1, wy1, wx2, wy2].every(Number.isFinite)) continue;
+      const p1 = toScreen(wx1, wy1);
+      const p2 = toScreen(wx2, wy2);
+      const sw = parseFloat(seg.getAttribute("stroke-width") || "4");
+      const thresh = gapPx + Math.max(2, (sw * k) / 2);
+      for (const pt of samples) {
+        if (distPointToSegment(pt.x, pt.y, p1.x, p1.y, p2.x, p2.y) < thresh) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function stickyNoteFitsScreen(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
@@ -839,6 +878,10 @@
       const inWindow =
         st.stage >= Math.max(0, focus - 2) && st.stage <= Math.min(STAGE_N - 1, focus + 2);
       if (!inWindow) return;
+      if (st.stage === 6 && STAGE6_STICKY_HIDE_ON_STAGE_STEPS.has(stepIndex)) {
+        el.style.visibility = "hidden";
+        return;
+      }
       el.style.visibility = "visible";
       if (!layoutZoomReady()) return;
       const k = layoutZoomK();
@@ -889,10 +932,22 @@
       for (const n of nudges) {
         el.style.left = `${base.left + n.dx}px`;
         el.style.top = `${base.top + n.dy}px`;
-        if (stickyNoteFitsScreen(el)) {
-          placed = true;
-          break;
+        if (!stickyNoteFitsScreen(el)) continue;
+        if (
+          st.stage === 6 &&
+          !stickyNoteClearOfComplainantGeometry(el.getBoundingClientRect(), STICKY_LINE_DOT_GAP_PX)
+        ) {
+          continue;
         }
+        placed = true;
+        break;
+      }
+      if (
+        placed &&
+        st.stage === 6 &&
+        !stickyNoteClearOfComplainantGeometry(el.getBoundingClientRect(), STICKY_LINE_DOT_GAP_PX)
+      ) {
+        placed = false;
       }
       if (!placed) el.style.visibility = "hidden";
     });
