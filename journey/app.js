@@ -441,6 +441,88 @@
     syncInterventionLeaders();
     syncPathStripToIconRow();
     syncStageSpineToIconRow();
+    liftOverviewElementsAboveFrLine();
+  }
+
+  const OVERVIEW_FR_CLEAR_SCREEN_PX = 12;
+
+  function frGeometryTopScreenNearColumn(stageIdx) {
+    const sx = STAGE_X[stageIdx];
+    const vpr = viewport.getBoundingClientRect();
+    const k = layoutZoomK();
+    const cam = camera.getState();
+    const toScreen = (wx, wy) => ({
+      x: vpr.left + cam.x + wx * k,
+      y: vpr.top + cam.y + wy * k,
+    });
+    let minTop = Infinity;
+    const bump = (sy, pad) => {
+      minTop = Math.min(minTop, sy - pad);
+    };
+    world.querySelectorAll("#fr-layer .fr-seg").forEach((seg) => {
+      const cs = getComputedStyle(seg);
+      if (parseFloat(cs.opacity) < 0.12) return;
+      const wx1 = parseFloat(seg.getAttribute("x1"));
+      const wy1 = parseFloat(seg.getAttribute("y1"));
+      const wx2 = parseFloat(seg.getAttribute("x2"));
+      const wy2 = parseFloat(seg.getAttribute("y2"));
+      if (![wx1, wy1, wx2, wy2].every(Number.isFinite)) return;
+      const minX = Math.min(wx1, wx2) - 32;
+      const maxX = Math.max(wx1, wx2) + 32;
+      if (sx < minX || sx > maxX) return;
+      const sw = parseFloat(seg.getAttribute("stroke-width") || "4");
+      const pad = (sw * k) / 2;
+      const p1 = toScreen(wx1, wy1);
+      const p2 = toScreen(wx2, wy2);
+      bump(Math.min(p1.y, p2.y), pad);
+      const dx = wx2 - wx1;
+      const t = Math.abs(dx) < 0.5 ? 0.5 : (sx - wx1) / dx;
+      const tc = Math.max(0, Math.min(1, t));
+      const wy = wy1 + (wy2 - wy1) * tc;
+      bump(toScreen(sx, wy).y, pad);
+    });
+    world.querySelectorAll(`#fr-layer .fr-dot[data-stage="${stageIdx}"]`).forEach((dot) => {
+      const cs = getComputedStyle(dot);
+      if (parseFloat(cs.opacity) < 0.12) return;
+      const r = dot.getBoundingClientRect();
+      if (r.width < 1) return;
+      minTop = Math.min(minTop, r.top);
+    });
+    return minTop < Infinity ? minTop : null;
+  }
+
+  function liftOverviewElementsAboveFrLine() {
+    if (!app.classList.contains("step-overview") || viewMode !== "after") return;
+    const k = Math.max(LAYOUT_ZOOM_READY, layoutZoomK());
+    const gap = OVERVIEW_FR_CLEAR_SCREEN_PX;
+    const nudgeWorld = 14 / k;
+    for (let pass = 0; pass < 24; pass++) {
+      let moved = false;
+      world.querySelectorAll(".stage-col").forEach((col) => {
+        const callout = col.querySelector(
+          ".intervention-callout:not(.callout-hidden):not(.callout-view-hidden)"
+        );
+        if (callout) {
+          const cr = callout.getBoundingClientRect();
+          if (cr.height > 2 && !stickyNoteClearOfJourneyGeometry(cr, gap)) {
+            callout.style.top = `${(parseFloat(callout.style.top) || 0) - nudgeWorld}px`;
+            moved = true;
+          }
+        }
+        const slot = col.querySelector(".title-slot");
+        const name = col.querySelector(".stage-name");
+        if (slot && name && getComputedStyle(slot).visibility !== "hidden") {
+          const nr = name.getBoundingClientRect();
+          if (nr.height > 2 && !stickyNoteClearOfJourneyGeometry(nr, gap)) {
+            slot.style.top = `${(parseFloat(slot.style.top) || 0) - nudgeWorld}px`;
+            const num = col.querySelector(".stage-num");
+            if (num) num.style.top = `${(parseFloat(num.style.top) || 0) - nudgeWorld}px`;
+            moved = true;
+          }
+        }
+      });
+      if (!moved) break;
+    }
   }
 
   let overviewLayoutToken = 0;
@@ -460,7 +542,7 @@
     run();
     requestAnimationFrame(run);
     requestAnimationFrame(() => requestAnimationFrame(run));
-    for (const ms of [50, 150, 320]) window.setTimeout(run, ms);
+    for (const ms of [50, 150, 320, 600]) window.setTimeout(run, ms);
   }
 
   function mapStripLayoutActive() {
@@ -3507,6 +3589,11 @@
       marker.setAttribute("aria-hidden", "true");
       return;
     }
+    if (viewMode === "after") {
+      marker.classList.add("is-hidden");
+      marker.setAttribute("aria-hidden", "true");
+      return;
+    }
     marker.classList.remove("is-hidden");
     marker.setAttribute("aria-hidden", "false");
     const strip = columnStripForMode(stripModeForStep(step));
@@ -3694,6 +3781,10 @@
       syncInMapStickyVisibility(step);
       syncFocusColumnCallouts(step);
       renderMapGraphics(v, false, frustrationStageForStep(step));
+      if (step.id === "overview" && v === "after") {
+        liftOverviewElementsAboveFrLine();
+        scheduleOverviewLayout();
+      }
       syncInterventionLeaders();
       if (stagePanelMode === "stage") syncStagePanel(step);
       else refreshStagePanelContent(step, false);
@@ -3795,6 +3886,10 @@
     const focusStage = step.stage != null ? step.stage : -1;
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
     else renderMapGraphics(viewMode, false, focusStage);
+    if (step.id === "overview" && viewMode === "after") {
+      liftOverviewElementsAboveFrLine();
+      scheduleOverviewLayout();
+    }
     syncPersonaGauges(step);
     syncPersonaPinboard(step);
     if (stagePanelActive(step)) {
@@ -3818,7 +3913,9 @@
     syncLaserNavLabels();
     syncJumpNavActive(stepIndex, step);
     syncLineTokensForStep(step, viewMode);
-    if (step.id === "before-intro" || step.id === "before-journey") scheduleOverviewLayout();
+    if (step.id === "overview" || step.id === "before-intro" || step.id === "before-journey") {
+      scheduleOverviewLayout();
+    }
   }
 
   function openSidebar(html) {
@@ -4074,6 +4171,9 @@
           syncInterventionLeaders();
           syncOverviewPersonaScale();
           scheduleOverviewLayout();
+          if (step.id === "overview" && viewMode === "after") {
+            liftOverviewElementsAboveFrLine();
+          }
           if (step.id === "before-journey") {
             settleBeforeJourneyFrame(step);
           }

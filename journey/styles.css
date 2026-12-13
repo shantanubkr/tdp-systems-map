@@ -855,6 +855,12 @@ html.journey-focused-after-boot .intervention-leaders,
   pointer-events: none !important;
 }
 
+.app.focused-after-stage .stage-focus-marker,
+.app.step-stage-focus.view-after .stage-focus-marker {
+  display: none !important;
+  visibility: hidden !important;
+}
+
 .sticky-note {
   position: absolute;
   z-index: 9;
