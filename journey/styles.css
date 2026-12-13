@@ -1276,22 +1276,24 @@ body::after {
 }
 
 .panel-pane {
-  transition: opacity 0.28s ease;
+  opacity: 1;
 }
 
 .panel-pane.is-active {
   opacity: 1;
 }
 
-.panel-pane.panel-pane-outgoing {
+.panel-pane.panel-pane-fading-out {
   position: absolute;
   inset: 0;
-  opacity: 1;
   pointer-events: none;
+  transition: opacity 120ms ease;
 }
 
-.panel-pane.panel-pane-incoming {
-  opacity: 0.5;
+.panel-pane.panel-pane-fading-in {
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
 
 .stage-panel-foot {
