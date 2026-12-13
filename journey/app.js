@@ -226,6 +226,43 @@
     };
   }
 
+  function currentStripYWorld() {
+    const pathStrip = world.querySelector(".path-strip");
+    if (pathStrip) {
+      const y1 = parseFloat(pathStrip.getAttribute("y1"));
+      if (Number.isFinite(y1)) return y1;
+    }
+    return stripY;
+  }
+
+  function syncStageFocusLabelOnStripBand(step) {
+    if (!app.classList.contains("step-stage-focus") || viewMode !== "after") return;
+    if (step?.stage == null || !layoutZoomReady()) return;
+    world.querySelectorAll(".title-slot.strip-band-label").forEach((slot) => {
+      if (!slot.closest(".stage-col")?.classList.contains("stage-current")) {
+        slot.classList.remove("strip-band-label");
+      }
+    });
+    const col = world.querySelector(`.stage-col[data-stage="${step.stage}"]`);
+    if (!col) return;
+    const slot = col.querySelector(".title-slot");
+    const name = col.querySelector(".stage-name");
+    const num = col.querySelector(".stage-num");
+    if (!slot || !name) return;
+    const k = layoutZoomK();
+    const yStrip = currentStripYWorld();
+    const h = Math.max(
+      TITLE_SLOT_H,
+      (MAP_COLUMN_LABEL_FOCUS_SCREEN_PX * 1.12 + 12) / k
+    );
+    const gapW = 6 / k;
+    const nameTop = yStrip + gapW;
+    slot.style.top = `${nameTop}px`;
+    slot.style.height = `${h}px`;
+    slot.classList.add("strip-band-label");
+    if (num) num.style.top = `${nameTop - GAP_NUM_NAME - STAGE_NUM_H}px`;
+  }
+
   function syncStageStripLayout(step) {
     syncCalloutPresentation(step);
     const strip = columnStripForMode(stripModeForStep(step));
@@ -258,6 +295,7 @@
     syncCalloutBoxSize();
     enforceCalloutNumGap();
     syncEdgeClipLabels();
+    syncStageFocusLabelOnStripBand(step);
   } else {
     syncCalloutBoxSize();
   }
@@ -780,26 +818,16 @@
     return best;
   }
 
-  function placeOneLineToken(which, wx, wy, stageIdx) {
+  const TOKEN_DOT_GAP_SCREEN_PX = 8;
+
+  function placeOneLineToken(which, wx, wy, _stageIdx) {
     const p = worldToViewport(wx, wy);
-    let anchor = which === "c" ? "above" : "below";
-    let sx = p.x;
-    let sy = p.y;
-    const blocker = focusColumnBlockerRect(stageIdx);
-    if (blocker) {
-      const vr = viewport.getBoundingClientRect();
-      const bx = (blocker.left + blocker.right) / 2 - vr.left;
-      const by = (blocker.top + blocker.bottom) / 2 - vr.top;
-      const TOKEN_SIDE = 46;
-      if (Math.abs(bx - p.x) >= Math.abs(by - p.y)) {
-        sx = p.x + (bx >= p.x ? -TOKEN_SIDE : TOKEN_SIDE);
-      } else {
-        sy = p.y + (by >= p.y ? -18 : 18);
-        anchor = by >= p.y ? "above" : "below";
-      }
+    if (which === "c") {
+      setLineTokenDom("c", p.x, p.y - TOKEN_DOT_GAP_SCREEN_PX, "above");
+      return { sx: p.x, sy: p.y - TOKEN_DOT_GAP_SCREEN_PX, anchor: "above" };
     }
-    setLineTokenDom(which, sx, sy, anchor);
-    return { sx, sy, anchor };
+    setLineTokenDom("a", p.x, p.y + TOKEN_DOT_GAP_SCREEN_PX, "below");
+    return { sx: p.x, sy: p.y + TOKEN_DOT_GAP_SCREEN_PX, anchor: "below" };
   }
 
   function separateLineTokens() {
@@ -863,7 +891,6 @@
     const { stageIdx, valsC, valsA, c, a } = tokenLayout;
     placeOneLineToken("c", c.x, c.y, stageIdx);
     placeOneLineToken("a", a.x, a.y, stageIdx);
-    separateLineTokens();
   }
 
   function placeLineTokensAtVals(stageIdx, valsC, valsA, blendFrom, blendTo, t) {
@@ -1331,11 +1358,23 @@
     return true;
   }
 
+  function hideInMapStickiesOnFocusedAfter() {
+    const step = D.presentation[stepIndex];
+    const detailOn = step && step.stage != null;
+    return viewMode === "after" && detailOn && stepIndex >= 4 && stepIndex <= 8;
+  }
+
   function syncStageStickyNotes() {
     const step = D.presentation[stepIndex];
     const detailOn = step && step.stage != null;
     const onStageTour = detailOn && stepIndex >= 2 && stepIndex <= 9;
     const focus = step?.stage ?? -1;
+    if (hideInMapStickiesOnFocusedAfter()) {
+      world.querySelectorAll(".sticky-note").forEach((el) => {
+        el.style.visibility = "hidden";
+      });
+      return;
+    }
     world.querySelectorAll(".sticky-note").forEach((el) => {
       const si = +el.dataset.sticky;
       const st = D.stickies[si];
@@ -3656,6 +3695,8 @@
       } else if (!detailOn) {
         show = viewMode === "before" && (wide || step.id === "compare");
         if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
+      } else if (hideInMapStickiesOnFocusedAfter()) {
+        show = false;
       } else if (viewMode === "before") {
         if (detailOn && stepIndex >= 4 && stepIndex <= 8) {
           show = stage === focus;

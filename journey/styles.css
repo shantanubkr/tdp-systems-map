@@ -433,7 +433,8 @@ body::after {
 }
 
 .app.step-overview .strip-band-label .stage-name,
-.app.step-compare .strip-band-label .stage-name {
+.app.step-compare .strip-band-label .stage-name,
+.app.step-stage-focus .stage-col.stage-current .strip-band-label .stage-name {
   background: #ffffff;
   padding: 4px 10px;
   border-radius: 999px;
@@ -443,7 +444,8 @@ body::after {
 }
 
 .app.step-overview .strip-band-label,
-.app.step-compare .strip-band-label {
+.app.step-compare .strip-band-label,
+.app.step-stage-focus .stage-col.stage-current .strip-band-label {
   z-index: 4;
 }
 
@@ -2565,32 +2567,30 @@ body::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(40px, 5vw, 64px);
+  gap: 48px;
   width: 100%;
-  max-width: 980px;
+  max-width: none;
   margin: 0 auto;
+  flex-wrap: nowrap;
 }
 
 .people-duo-item {
   display: flex;
   align-items: stretch;
   justify-content: center;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 500px;
+  flex: 0 0 auto;
 }
 
 .people-hero {
   text-align: left;
-  padding: 24px;
-  width: min(500px, 100%);
+  padding: 24px 32px;
+  width: max-content;
+  max-width: min(560px, calc(50vw - 120px));
   box-sizing: border-box;
   border: 3px solid var(--ink);
   border-radius: 16px;
   background: #ffffff;
   box-shadow: var(--shadow);
-  min-width: 0;
-  flex: 1 1 auto;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -2633,11 +2633,8 @@ body::after {
   font-weight: 800;
   line-height: 1.05;
   white-space: nowrap;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: clip;
+  flex: 0 1 auto;
+  overflow: visible;
 }
 
 .people-hero-role {
