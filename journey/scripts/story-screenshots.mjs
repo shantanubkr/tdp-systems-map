@@ -67,7 +67,7 @@ for (let step = 1; step <= stepCount; step++) {
 
 await writeFile(
   path.join(outDir, "audit.json"),
-  JSON.stringify({ steps, issues, build: "story1" }, null, 2)
+  JSON.stringify({ steps, issues, build: "story3" }, null, 2)
 );
 console.log(JSON.stringify({ outDir, stepCount: steps.length, issues: issues.length }, null, 2));
 await browser.close();
