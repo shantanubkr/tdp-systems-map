@@ -31,47 +31,52 @@
           <p id="story-lead" class="story-lead"></p>
         </header>
 
-        <section class="story-scene" id="story-scene" aria-label="Story scene">
-          <div class="scene-floor" aria-hidden="true"></div>
-          <div class="scene-track" id="scene-track">
-            <div class="scene-milestones" id="scene-milestones" aria-hidden="true"></div>
-            <figure class="actor actor-c" id="actor-c">
-              <img id="actor-c-img" src="" alt="" />
-              <figcaption id="actor-c-cap"></figcaption>
-            </figure>
-            <figure class="actor actor-a" id="actor-a">
-              <img id="actor-a-img" src="" alt="" />
-              <figcaption id="actor-a-cap"></figcaption>
-            </figure>
-            <div class="scene-props" id="scene-props"></div>
-            <div class="scene-bubbles" id="scene-bubbles"></div>
-          </div>
-        </section>
+        <div class="scene-row" id="scene-row">
+          <section class="story-scene" id="story-scene" aria-label="Story scene">
+            <div class="scene-sky" aria-hidden="true"></div>
+            <div class="scene-path" id="scene-path" aria-hidden="true"></div>
+            <div class="scene-floor" aria-hidden="true"></div>
+            <div class="scene-track" id="scene-track">
+              <div class="chaos-layer is-hidden" id="chaos-layer" aria-hidden="true"></div>
+              <figure class="actor actor-c" id="actor-c">
+                <img id="actor-c-img" src="" alt="" />
+                <figcaption id="actor-c-cap"></figcaption>
+              </figure>
+              <figure class="actor actor-a" id="actor-a">
+                <img id="actor-a-img" src="" alt="" />
+                <figcaption id="actor-a-cap"></figcaption>
+              </figure>
+              <div class="scene-props" id="scene-props"></div>
+            </div>
+          </section>
+          <aside class="quote-rail is-hidden" id="quote-rail" aria-label="Quotes"></aside>
+        </div>
 
         <div class="intervention-banner is-hidden" id="intervention-banner"></div>
 
         <section class="story-charts" id="story-charts" aria-label="How stressful it feels">
-          <div class="chart-block">
+          <div class="chart-block chart-hero">
             <h2 class="chart-label" id="chart-label-c">Complainant</h2>
-            <svg class="fr-chart" id="chart-c" viewBox="0 0 800 200" role="img"></svg>
+            <svg class="fr-chart" id="chart-c" viewBox="0 0 900 280" preserveAspectRatio="xMidYMid meet" role="img"></svg>
           </div>
-          <div class="chart-block">
+          <div class="chart-block chart-hero">
             <h2 class="chart-label" id="chart-label-a">Accused</h2>
-            <svg class="fr-chart" id="chart-a" viewBox="0 0 800 200" role="img"></svg>
+            <svg class="fr-chart" id="chart-a" viewBox="0 0 900 280" preserveAspectRatio="xMidYMid meet" role="img"></svg>
           </div>
         </section>
 
         <section class="compare-wrap is-hidden" id="compare-wrap" aria-label="Before and after together">
-          <h2 class="compare-heading">Before and after on one picture</h2>
-          <div class="chart-block chart-compare">
-            <h3 class="chart-label">Complainant</h3>
-            <svg class="fr-chart" id="chart-compare-c" viewBox="0 0 800 220"></svg>
-          </div>
-          <div class="chart-block chart-compare">
-            <h3 class="chart-label">Accused</h3>
-            <svg class="fr-chart" id="chart-compare-a" viewBox="0 0 800 220"></svg>
-          </div>
           <p class="compare-key"><span class="key-before">Before, solid line</span> <span class="key-after">After, dashed line</span></p>
+          <div class="compare-charts">
+            <div class="chart-block chart-compare">
+              <h2 class="chart-label">Complainant</h2>
+              <svg class="fr-chart" id="chart-compare-c" viewBox="0 0 900 240" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+            <div class="chart-block chart-compare">
+              <h2 class="chart-label">Accused</h2>
+              <svg class="fr-chart" id="chart-compare-a" viewBox="0 0 900 240" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+          </div>
         </section>
       </main>
 

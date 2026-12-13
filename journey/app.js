@@ -3,20 +3,25 @@
   const D = window.JOURNEY_DATA;
   if (!D) return;
 
+  const PERSONA = {
+    c: { name: "Confused complainant", role: D.complainant.title },
+    a: { name: "Uncertain accused", role: D.accused.title },
+  };
+
   const app = document.getElementById("app");
   const storyMain = document.getElementById("story-main");
   const storyTitle = document.getElementById("story-title");
   const storyLead = document.getElementById("story-lead");
+  const sceneRow = document.getElementById("scene-row");
   const storyScene = document.getElementById("story-scene");
   const sceneTrack = document.getElementById("scene-track");
+  const chaosLayer = document.getElementById("chaos-layer");
+  const quoteRail = document.getElementById("quote-rail");
   const actorC = document.getElementById("actor-c");
   const actorA = document.getElementById("actor-a");
   const actorCImg = document.getElementById("actor-c-img");
   const actorAImg = document.getElementById("actor-a-img");
-  const actorCCap = document.getElementById("actor-c-cap");
-  const actorACap = document.getElementById("actor-a-cap");
   const sceneProps = document.getElementById("scene-props");
-  const sceneBubbles = document.getElementById("scene-bubbles");
   const interventionBanner = document.getElementById("intervention-banner");
   const storyCharts = document.getElementById("story-charts");
   const compareWrap = document.getElementById("compare-wrap");
@@ -55,26 +60,25 @@
   }
 
   function frColor(v) {
-    if (v >= 0.66) return getComputedStyle(document.documentElement).getPropertyValue("--fr-red").trim() || "#e33b2f";
-    if (v >= 0.33) return getComputedStyle(document.documentElement).getPropertyValue("--fr-yellow").trim() || "#f5c518";
-    return getComputedStyle(document.documentElement).getPropertyValue("--fr-green").trim() || "#2fad4a";
+    if (v >= 0.66) return "#e5383b";
+    if (v >= 0.33) return "#f7c531";
+    return "#22b35a";
   }
 
-  function frustrationSeries(which, viewKey, endIdx, opts) {
-    const o = opts || {};
-    const src = D[which === "c" ? "complainant" : "accused"].frustration;
+  function frAt(which, viewKey, i, compare) {
     const key = viewKey === "after" ? "after" : "today";
-    const out = [];
-    for (let i = 0; i <= endIdx && i < STAGE_N; i++) {
-      let v = src[key][i];
-      if (viewKey === "after" && i >= AFTER_SYNC_FROM && !o.compare) {
-        const c = D.complainant.frustration.after[i];
-        const a = D.accused.frustration.after[i];
-        v = (c + a) / 2;
-      }
-      out.push(v);
+    const person = which === "c" ? D.complainant : D.accused;
+    let v = person.frustration[key][i];
+    if (viewKey === "after" && i >= AFTER_SYNC_FROM && !compare) {
+      const c = D.complainant.frustration.after[i];
+      const a = D.accused.frustration.after[i];
+      v = (c + a) / 2;
     }
-    return out;
+    return v;
+  }
+
+  function fullSeries(which, viewKey, compare) {
+    return Array.from({ length: STAGE_N }, (_, i) => frAt(which, viewKey, i, compare));
   }
 
   function stageTitle(stageIdx, view) {
@@ -87,9 +91,16 @@
     return D.stages[stageIdx].name;
   }
 
-  function stageLead(st, view) {
-    const line = view === "after" ? st.afterLine : st.beforeLine;
-    return plain(line || st.whatHappens);
+  function stageLead(st, view, stageIdx) {
+    let line = plain(view === "after" ? st.afterLine : st.beforeLine || st.whatHappens);
+    if (view === "before" && stageIdx >= 3) {
+      line = `${line} Dates slip. Trips to court pile up. Costs grow.`;
+    } else if (view === "before" && stageIdx === 2) {
+      line = `${line} Little happens. The 15 days slip away.`;
+    } else if (view === "after" && stageIdx >= 2) {
+      line = `${line} Both sides can see a way to end this sooner.`;
+    }
+    return line;
   }
 
   function parseStepFromUrl() {
@@ -121,56 +132,57 @@
   }
 
   function renderChart(svg, which, viewKey, endIdx, compare) {
-    const w = 800;
-    const h = compare ? 190 : 200;
-    const pad = { l: 48, r: 20, t: 16, b: 36 };
+    const w = 900;
+    const h = compare ? 240 : 280;
+    const pad = { l: 58, r: 28, t: 22, b: 44 };
     const innerW = w - pad.l - pad.r;
     const innerH = h - pad.t - pad.b;
-    const n = STAGE_N;
-    const xAt = (i) => pad.l + (i / Math.max(1, n - 1)) * innerW;
+    const xAt = (i) => pad.l + (i / Math.max(1, STAGE_N - 1)) * innerW;
     const yAt = (v) => pad.t + (1 - v) * innerH;
 
-    let html = `<rect width="${w}" height="${h}" fill="#fffaf2" rx="8"/>`;
-    html += `<text class="chart-legend-y" x="8" y="${pad.t + 14}">High</text>`;
-    html += `<text class="chart-legend-y" x="8" y="${pad.t + innerH}">Low</text>`;
+    let html = `<rect width="${w}" height="${h}" fill="#fffdf9" rx="10"/>`;
+    html += `<text class="chart-legend-y" x="10" y="${pad.t + 16}">High</text>`;
+    html += `<text class="chart-legend-y" x="10" y="${pad.t + innerH + 4}">Low</text>`;
     for (let g = 0; g <= 4; g++) {
       const gy = pad.t + (g / 4) * innerH;
-      html += `<line x1="${pad.l}" y1="${gy}" x2="${w - pad.r}" y2="${gy}" stroke="#5c000d18" stroke-width="1"/>`;
+      html += `<line x1="${pad.l}" y1="${gy}" x2="${w - pad.r}" y2="${gy}" stroke="#6b00121a" stroke-width="1.5"/>`;
     }
 
-    function drawSeries(vals, dash, opacity) {
-      if (vals.length < 1) return "";
-      let d = "";
-      vals.forEach((v, i) => {
-        const cmd = i === 0 ? "M" : "L";
-        d += `${cmd}${xAt(i)} ${yAt(v)} `;
-      });
-      let seg = "";
+    function segmentPaths(vals, dash, baseOpacity, fadeAfter) {
+      let out = "";
       for (let i = 0; i < vals.length - 1; i++) {
+        const op = fadeAfter && i >= endIdx ? baseOpacity * 0.2 : baseOpacity;
         const mid = (vals[i] + vals[i + 1]) / 2;
         const col = frColor(mid);
-        seg += `<path d="M${xAt(i)} ${yAt(vals[i])} L${xAt(i + 1)} ${yAt(vals[i + 1])}" fill="none" stroke="${col}" stroke-width="${compare ? 5 : 6}" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"${dash ? ` stroke-dasharray="12 8"` : ""}/>`;
+        const sw = compare ? 6 : i >= endIdx ? 5 : 9;
+        const dashAttr = dash ? ` stroke-dasharray="14 9"` : "";
+        out += `<path d="M${xAt(i)} ${yAt(vals[i])} L${xAt(i + 1)} ${yAt(vals[i + 1])}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity="${op}"${dashAttr}/>`;
       }
-      return seg;
+      return out;
     }
 
     if (compare) {
-      const before = frustrationSeries(which, "before", STAGE_N - 1, { compare: true });
-      const after = frustrationSeries(which, "after", STAGE_N - 1, { compare: true });
-      html += drawSeries(before, false, 1);
-      html += drawSeries(after, true, 0.95);
+      const before = fullSeries(which, "before", true);
+      const after = fullSeries(which, "after", true);
+      html += segmentPaths(before, false, 1, false);
+      html += segmentPaths(after, true, 0.95, false);
     } else {
-      const vals = frustrationSeries(which, viewKey, endIdx);
-      html += drawSeries(vals, viewKey === "after", 1);
-      vals.forEach((v, i) => {
-        html += `<circle cx="${xAt(i)}" cy="${yAt(v)}" r="7" fill="${frColor(v)}" stroke="#5c000d" stroke-width="2"/>`;
-      });
+      const today = fullSeries(which, "today", false);
+      const mainKey = viewKey === "after" ? "after" : "today";
+      const main = fullSeries(which, mainKey, false);
+      if (viewKey === "after") {
+        html += segmentPaths(today, false, 0.22, false);
+      }
+      html += segmentPaths(main, viewKey === "after", 1, true);
+      const cur = main[Math.min(endIdx, STAGE_N - 1)];
+      const cx = xAt(endIdx);
+      const cy = yAt(cur);
+      html += `<circle cx="${cx}" cy="${cy}" r="22" fill="none" stroke="${frColor(cur)}" stroke-width="3" opacity="0.45"/>`;
+      html += `<circle cx="${cx}" cy="${cy}" r="14" fill="${frColor(cur)}" stroke="#6b0012" stroke-width="3"/>`;
+      html += `<text x="${cx}" y="${h - 10}" text-anchor="middle" font-size="18" font-weight="700" fill="#6b0012">Now</text>`;
     }
 
-    const labelEnd = compare ? STAGE_N - 1 : endIdx;
-    if (labelEnd >= 0) {
-      html += `<text x="${xAt(labelEnd)}" y="${h - 6}" text-anchor="middle" font-size="18" font-weight="700" fill="#5c000d">Now</text>`;
-    }
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     svg.innerHTML = html;
   }
 
@@ -184,22 +196,70 @@
     actorC.classList.add("is-hidden");
     actorA.classList.add("is-hidden");
     sceneProps.innerHTML = "";
-    sceneBubbles.innerHTML = "";
+    chaosLayer.classList.add("is-hidden");
+    quoteRail.classList.add("is-hidden");
 
     const wrap = document.createElement("div");
     wrap.className = "people-intro";
     wrap.innerHTML = `
       <div class="people-card">
         <img src="${bust("./" + D.complainant.image)}" alt="" />
-        <h3>${plain(D.complainant.title)}</h3>
-        <p>${plain(D.complainant.summary)}</p>
+        <p class="people-name">${plain(PERSONA.c.name)}</p>
+        <p class="people-role">${plain(PERSONA.c.role)}</p>
+        <p class="people-line">${plain(D.complainant.summary)}</p>
       </div>
       <div class="people-card">
         <img src="${bust("./" + D.accused.image)}" alt="" />
-        <h3>${plain(D.accused.title)}</h3>
-        <p>${plain(D.accused.summary)}</p>
+        <p class="people-name">${plain(PERSONA.a.name)}</p>
+        <p class="people-role">${plain(PERSONA.a.role)}</p>
+        <p class="people-line">${plain(D.accused.summary)}</p>
       </div>`;
     sceneTrack.appendChild(wrap);
+  }
+
+  function renderChaos(stageIdx) {
+    if (viewMode !== "before" || stageIdx < 3) {
+      chaosLayer.classList.add("is-hidden");
+      chaosLayer.innerHTML = "";
+      return;
+    }
+    chaosLayer.classList.remove("is-hidden");
+    const chips = [];
+    if (stageIdx >= 6) chips.push({ t: "Next date, again", l: 2, tp: 0 });
+    if (stageIdx >= 5) chips.push({ t: "Waiting at court", l: 68, tp: 0 });
+    if (stageIdx >= 4) chips.push({ t: "Costs pile up", l: 34, tp: 0 });
+    if (stageIdx >= 3) chips.push({ t: "Another trip to court", l: 52, tp: 0 });
+    chaosLayer.innerHTML = chips
+      .map(
+        (c) =>
+          `<span class="chaos-chip" style="left:${c.l}%;top:${c.tp}%">${plain(c.t)}</span>`
+      )
+      .join("");
+  }
+
+  function renderQuoteRail(st) {
+    quoteRail.innerHTML = "";
+    const items = [];
+    if (st.complainantQuote?.text) {
+      items.push({ who: plain(PERSONA.c.role), text: plain(st.complainantQuote.text) });
+    }
+    if (st.accusedQuote?.text) {
+      items.push({
+        who: plain(st.accusedQuote.speaker?.split(",")[0] || "Accused's lawyer"),
+        text: plain(st.accusedQuote.text),
+      });
+    }
+    if (!items.length) {
+      quoteRail.classList.add("is-hidden");
+      return;
+    }
+    quoteRail.classList.remove("is-hidden");
+    items.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "quote-card";
+      card.innerHTML = `<p class="quote-who">${item.who}</p><p class="quote-text">${item.text}</p>`;
+      quoteRail.appendChild(card);
+    });
   }
 
   function renderSceneStage(stageIdx) {
@@ -210,42 +270,26 @@
 
     actorCImg.src = bust(`./${D.complainant.image}`);
     actorAImg.src = bust(`./${D.accused.image}`);
-    actorCCap.textContent = D.complainant.title;
-    actorACap.textContent = D.accused.title;
+    actorCImg.alt = PERSONA.c.name;
+    actorAImg.alt = PERSONA.a.name;
 
     const t = stageIdx / Math.max(1, STAGE_N - 1);
-    const xC = 6 + t * 68;
-    const xA = 12 + t * 62;
+    const xC = 4 + t * 58;
+    const xA = 10 + t * 54;
     actorC.style.left = `${xC}%`;
     actorA.style.left = `${xA}%`;
-    actorC.style.top = "4%";
-    actorA.style.bottom = "30%";
-    actorCCap.textContent = "";
-    actorACap.textContent = "";
-    sceneProps.style.left = `${xC + 2}%`;
+    sceneProps.style.left = `calc(${xC}% + 40px)`;
 
     const arts = iconsForStage(stageIdx, viewMode);
     sceneProps.innerHTML = arts
       .map(
         (a) =>
-          `<img class="prop-icon" src="${bust(`./assets/icons/${a.icon}.svg`)}" alt="" title="${plain(a.name)}"/>`
+          `<img class="prop-icon" src="${bust(`./assets/icons/${a.icon}.svg`)}" alt="${plain(a.name)}" title="${plain(a.name)}"/>`
       )
       .join("");
 
-    sceneBubbles.innerHTML = "";
-    const st = D.stages[stageIdx];
-    if (st.complainantQuote?.text) {
-      const b = document.createElement("div");
-      b.className = "speech-bubble bubble-c";
-      b.textContent = plain(st.complainantQuote.text);
-      sceneBubbles.appendChild(b);
-    }
-    if (st.accusedQuote?.text) {
-      const b = document.createElement("div");
-      b.className = "speech-bubble bubble-a";
-      b.textContent = plain(st.accusedQuote.text);
-      sceneBubbles.appendChild(b);
-    }
+    renderChaos(stageIdx);
+    renderQuoteRail(D.stages[stageIdx]);
   }
 
   function renderStep() {
@@ -253,11 +297,14 @@
     const isPeople = step.id === "people";
     const isCompare = step.id === "compare";
     const stageIdx = step.stage != null ? step.stage : -1;
+    const isStage = !isPeople && !isCompare && stageIdx >= 0;
 
     app.classList.toggle("step-people", isPeople);
     app.classList.toggle("step-compare", isCompare);
+    app.classList.toggle("step-stage", isStage);
     app.classList.toggle("view-before", viewMode === "before");
     app.classList.toggle("view-after", viewMode === "after");
+    sceneRow.classList.toggle("is-people-only", isPeople);
 
     viewBefore.classList.toggle("on", viewMode === "before");
     viewAfter.classList.toggle("on", viewMode === "after");
@@ -277,20 +324,27 @@
     } else if (isCompare) {
       storyTitle.textContent = plain(step.title);
       storyLead.textContent =
-        "Same case, two futures. Solid lines are before. Dashed lines are after First Step.";
+        "Solid lines are before. Dashed lines are after First Step.";
       storyScene.classList.remove("is-people");
       interventionBanner.classList.add("is-hidden");
+      quoteRail.classList.add("is-hidden");
+      chaosLayer.classList.add("is-hidden");
       storyCharts.style.display = "none";
       compareWrap.classList.remove("is-hidden");
+      compareWrap.querySelectorAll(".compare-charts .chart-label").forEach((el, i) => {
+        el.textContent = plain(i === 0 ? PERSONA.c.name : PERSONA.a.name);
+      });
       renderChart(chartCompareC, "c", viewMode, STAGE_N - 1, true);
       renderChart(chartCompareA, "a", viewMode, STAGE_N - 1, true);
     } else {
       const st = D.stages[stageIdx];
       storyTitle.textContent = stageTitle(stageIdx, viewMode);
-      storyLead.textContent = stageLead(st, viewMode);
+      storyLead.textContent = stageLead(st, viewMode, stageIdx);
       renderSceneStage(stageIdx);
-      storyCharts.style.display = "";
+      storyCharts.style.display = "grid";
       compareWrap.classList.add("is-hidden");
+      document.getElementById("chart-label-c").textContent = plain(PERSONA.c.name);
+      document.getElementById("chart-label-a").textContent = plain(PERSONA.a.name);
       renderChart(chartC, "c", viewMode, stageIdx, false);
       renderChart(chartA, "a", viewMode, stageIdx, false);
       const inv = viewMode === "after" && INTERVENTION_LINES[stageIdx];
@@ -317,7 +371,7 @@
       transitionLock = false;
       btnBack.disabled = stepIndex === 0;
       btnNext.disabled = stepIndex === D.presentation.length - 1;
-    }, 320);
+    }, 300);
   }
 
   function setView(mode) {
@@ -327,7 +381,7 @@
     window.setTimeout(() => {
       renderStep();
       storyMain.classList.remove("is-fading");
-    }, 280);
+    }, 260);
   }
 
   btnBack.addEventListener("click", () => goStep(stepIndex - 1));
