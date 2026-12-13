@@ -811,6 +811,13 @@ body::after {
 #fr-layer .fr-seg.fr-ghost-c,
 #fr-layer .fr-seg.fr-ghost-a {
   pointer-events: none;
+  opacity: 0.08 !important;
+  stroke-width: 2.5px !important;
+}
+
+#fr-layer .fr-ghost-c-dot,
+#fr-layer .fr-ghost-a-dot {
+  display: none !important;
 }
 
 .app.stage-panel-open .compare-legend {

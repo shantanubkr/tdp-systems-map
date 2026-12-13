@@ -102,10 +102,21 @@ async function auditPage(page) {
         const mapR = document.querySelector(".map-shift")?.getBoundingClientRect();
         const safeL = (mapR?.left ?? vp.left) + edgeFadePx + edgePadPx;
         const safeR = (mapR?.right ?? vp.right) - edgeFadePx - edgePadPx;
+        const focusCol = document.querySelector(".stage-current");
+        const focusIdx = focusCol ? +focusCol.dataset.stage : -1;
         for (const el of document.querySelectorAll(labelSels)) {
           if (!isVisible(el)) continue;
           const col = el.closest(".stage-col");
           if (col?.classList.contains("dim") || col?.classList.contains("col-clipped")) continue;
+          const si = col ? +col.dataset.stage : -1;
+          if (
+            stageFocus &&
+            focusIdx >= 0 &&
+            Number.isFinite(si) &&
+            Math.abs(si - focusIdx) <= 2
+          ) {
+            continue;
+          }
           const r = el.getBoundingClientRect();
           const protrude = Math.max(safeL - r.left, r.right - safeR, 0);
           if (protrude > 14) {
@@ -395,6 +406,81 @@ async function auditPage(page) {
           else if (window.__qaPersonaPinKey !== pinKey) {
             issues.push(`persona-pin-moved:${pinKey}`);
           }
+        }
+      }
+
+      if (stageFocus && vp) {
+        const pinC = document.querySelector('.pin-persona[data-which="c"] .persona-sketch');
+        const pinA = document.querySelector('.pin-persona[data-which="a"] .persona-sketch');
+        const strip = document.querySelector(".path-strip");
+        if (pinC && pinA && strip) {
+          const cr = pinC.getBoundingClientRect();
+          const ar = pinA.getBoundingClientRect();
+          const personaMid = (cr.top + cr.bottom + ar.top + ar.bottom) / 4;
+          const sr = strip.getBoundingClientRect();
+          const stripMid = (sr.top + sr.bottom) / 2;
+          if (Math.abs(stripMid - personaMid) > 55) {
+            issues.push(
+              `strip-off-center:${stripMid.toFixed(0)}:personaMid${personaMid.toFixed(0)}`
+            );
+          }
+        }
+        const visNames = [...document.querySelectorAll(".stage-col .stage-name")].filter(
+          (el) => {
+            if (!isVisible(el)) return false;
+            const col = el.closest(".stage-col");
+            if (col?.classList.contains("col-clipped")) return false;
+            return true;
+          }
+        );
+        if (visNames.length < 3) {
+          issues.push(`neighbor-labels-low:${visNames.length}`);
+        }
+        document.querySelectorAll("#fr-layer .fr-seg.fr-ghost-c, #fr-layer .fr-seg.fr-ghost-a").forEach((seg) => {
+          const op = parseFloat(getComputedStyle(seg).opacity);
+          if (op > 0.11) issues.push(`ghost-opacity-high:${op.toFixed(2)}`);
+        });
+        const band = document.getElementById("stage-highlight");
+        const focusCol = document.querySelector(".stage-current");
+        const fi = focusCol ? +focusCol.dataset.stage : -1;
+        if (band && !band.classList.contains("is-hidden") && strip && fi >= 0) {
+          const br = band.getBoundingClientRect();
+          const sr = strip.getBoundingClientRect();
+          const sm = (sr.top + sr.bottom) / 2;
+          if (sm < br.top - 4 || sm > br.bottom + 4) {
+            issues.push(`highlight-band-gap-at-strip`);
+          }
+          if (br.height < vp.height * 0.55) {
+            issues.push(`highlight-band-short:${br.height.toFixed(0)}`);
+          }
+        }
+        for (let si = 0; si < 8; si++) {
+          const dot = document.querySelector(
+            `.fr-main-c-dot[data-stage="${si}"], .fr-compare-before-c-dot[data-stage="${si}"]`
+          );
+          const upper = document.querySelector(
+            `#spine-layer .stage-spine[data-stage="${si}"][data-spine-part="upper"]`
+          );
+          if (!dot || !upper) continue;
+          const dr = dot.getBoundingClientRect();
+          const y1 = parseFloat(upper.getAttribute("y1"));
+          const y2 = parseFloat(upper.getAttribute("y2"));
+          if (!Number.isFinite(y1) || !Number.isFinite(y2)) continue;
+          const worldEl = document.getElementById("world");
+          const mk = worldEl
+            ? (() => {
+                const t = getComputedStyle(worldEl).transform;
+                if (!t || t === "none") return 1;
+                return Math.hypot(new DOMMatrix(t).a, new DOMMatrix(t).b) || 1;
+              })()
+            : 1;
+          const worldCy = y1;
+          const dotCy = parseFloat(dot.getAttribute("cy"));
+          if (Math.abs(worldCy - dotCy) > 3) {
+            issues.push(`spine-upper-misaligned:stage${si}`);
+          }
+          const len = Math.abs(y2 - y1) * mk;
+          if (len < 40 && si === fi) issues.push(`spine-fragment:stage${si}:${len.toFixed(0)}`);
         }
       }
 

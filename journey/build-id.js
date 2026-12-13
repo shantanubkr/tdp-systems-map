@@ -1,1 +1,1 @@
-window.JOURNEY_BUILD = "5b1856a";
+window.JOURNEY_BUILD = "regfix2";
