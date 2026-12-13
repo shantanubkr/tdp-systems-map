@@ -18,6 +18,16 @@
         if (css) css.href = "./styles.css?v=" + encodeURIComponent(v);
       })();
     </script>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var step = parseInt(q.get("step") || "1", 10);
+        if (!Number.isFinite(step)) step = 1;
+        if (q.get("view") === "after" && step >= 5 && step <= 9) {
+          document.documentElement.classList.add("journey-focused-after-boot");
+        }
+      })();
+    </script>
   </head>
   <body>
     <div class="app" id="app">

@@ -844,6 +844,17 @@ body::after {
   visibility: hidden !important;
 }
 
+html.journey-focused-after-boot .sticky-note,
+html.journey-focused-after-boot .intervention-callout,
+html.journey-focused-after-boot .intervention-leaders,
+.app.focused-after-stage .sticky-note,
+.app.focused-after-stage .intervention-callout,
+.app.focused-after-stage .intervention-leaders {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .sticky-note {
   position: absolute;
   z-index: 9;
