@@ -14,6 +14,8 @@
   --sans: "Bricolage Grotesque", system-ui, sans-serif;
   --head: Inter, system-ui, sans-serif;
   --laser-nav-h: 56px;
+  --jump-nav-gap: 8px;
+  --map-area-top: calc(var(--laser-nav-h) + var(--jump-nav-gap));
   --nav: 54px;
   --sidebar-w: 380px;
   --stage-panel-w: 308px;
@@ -62,7 +64,9 @@ body::after {
 
 .map-shift {
   position: absolute;
-  inset: 0;
+  top: var(--map-area-top);
+  left: 0;
+  right: 0;
   bottom: var(--nav);
   transition: right 0.32s ease;
   display: flex;
@@ -126,14 +130,20 @@ body::after {
 }
 
 .persona-pinboard .fg-level-readout {
-  position: absolute;
-  left: 32px;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-top: 0;
+  display: none;
+}
+
+.persona-pinboard .fg-label {
+  display: none;
+}
+
+.pin-fr-state {
+  display: block;
+  font-family: var(--head);
   font-size: 20px;
   font-weight: 800;
-  white-space: nowrap;
+  line-height: 1.1;
+  margin-top: 4px;
 }
 
 .persona-pinboard .persona-sketch {
@@ -284,7 +294,7 @@ body::after {
   font-size: 22px;
   font-weight: 700;
   text-align: center;
-  line-height: 1.14;
+  line-height: 1.16;
   margin: 0;
   background: var(--cream);
   padding: 4px 8px 4px;
@@ -294,7 +304,9 @@ body::after {
   overflow: visible;
   text-overflow: clip;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  white-space: normal;
+  hyphens: none;
 }
 
 .stage-icons {
@@ -467,6 +479,11 @@ body::after {
 .app.step-overview .lane-name,
 .app.step-compare .lane-name {
   font-size: 22px;
+}
+
+.app.step-compare .persona-rail .lane-name {
+  font-size: 16px;
+  line-height: 1.2;
 }
 
 .app.step-overview .fr-scale,
@@ -751,6 +768,11 @@ body::after {
 .lane-meta {
   text-align: left;
   min-width: 0;
+  overflow: visible;
+}
+
+.persona-rail .lane-name {
+  white-space: nowrap;
 }
 
 .lane-name {
@@ -953,7 +975,7 @@ body::after {
   gap: 6px;
   transform: translateY(-50%);
   z-index: 7;
-  max-width: 250px;
+  max-width: 320px;
   opacity: 1;
   pointer-events: auto;
 }
@@ -1631,7 +1653,7 @@ body::after {
 .laser-step {
   font-family: var(--sans);
   flex: 1 1 0;
-  min-width: 3.2em;
+  min-width: 4.1em;
   display: flex;
   flex-direction: column;
   align-items: center;
