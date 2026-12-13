@@ -811,6 +811,13 @@ body::after {
 #fr-layer .fr-seg.fr-ghost-c,
 #fr-layer .fr-seg.fr-ghost-a {
   pointer-events: none;
+  opacity: 0.08 !important;
+  stroke-width: 2.5px !important;
+}
+
+#fr-layer .fr-ghost-c-dot,
+#fr-layer .fr-ghost-a-dot {
+  display: none !important;
 }
 
 .app.stage-panel-open .compare-legend {
@@ -1008,8 +1015,8 @@ body::after {
 }
 
 .app.step-stage-focus .stage-col.stage-current .stage-name {
-  background: var(--cream);
-  box-shadow: 0 0 0 6px var(--cream);
+  background: transparent;
+  box-shadow: none;
 }
 
 .app.step-stage-focus .stage-col.dim:not(.col-clipped) .stage-name {
@@ -1518,15 +1525,17 @@ body::after {
 }
 
 .jump-nav {
-  top: 10px;
+  top: 8px;
   left: 12px;
   right: 168px;
+  padding-top: 8px;
+  padding-bottom: 4px;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 5px;
   pointer-events: auto;
-  overflow: hidden;
+  overflow: visible;
   z-index: 60;
 }
 

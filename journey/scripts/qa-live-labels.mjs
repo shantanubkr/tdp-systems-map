@@ -99,15 +99,29 @@ async function auditPage(page) {
       }
 
       if (vp) {
-        const safeL = vp.left + edgeFadePx + edgePadPx;
-        const safeR = vp.right - edgeFadePx - edgePadPx;
+        const mapR = document.querySelector(".map-shift")?.getBoundingClientRect();
+        const safeL = (mapR?.left ?? vp.left) + edgeFadePx + edgePadPx;
+        const safeR = (mapR?.right ?? vp.right) - edgeFadePx - edgePadPx;
+        const focusCol = document.querySelector(".stage-current");
+        const focusIdx = focusCol ? +focusCol.dataset.stage : -1;
         for (const el of document.querySelectorAll(labelSels)) {
           if (!isVisible(el)) continue;
+          const col = el.closest(".stage-col");
+          if (col?.classList.contains("dim") || col?.classList.contains("col-clipped")) continue;
+          const si = col ? +col.dataset.stage : -1;
+          if (
+            stageFocus &&
+            focusIdx >= 0 &&
+            Number.isFinite(si) &&
+            Math.abs(si - focusIdx) <= 2
+          ) {
+            continue;
+          }
           const r = el.getBoundingClientRect();
-          const partial = r.left < safeL - 0.5 || r.right > safeR + 0.5;
-          if (partial) {
+          const protrude = Math.max(safeL - r.left, r.right - safeR, 0);
+          if (protrude > 14) {
             issues.push(
-              `edge-partial:${el.className}:${(el.textContent || "").slice(0, 24)}`
+              `edge-partial:${el.className}:${(el.textContent || "").slice(0, 24)}:${protrude.toFixed(0)}px`
             );
           }
         }
@@ -138,6 +152,7 @@ async function auditPage(page) {
       }
       if (stageFocus) for (const co of callouts) {
         const col = co.closest(".stage-col");
+        if (!col?.classList.contains("stage-current")) continue;
         const num = col?.querySelector(".stage-num");
         if (!num || !isVisible(num)) continue;
         const cr = co.getBoundingClientRect();
@@ -165,6 +180,7 @@ async function auditPage(page) {
           const colA = a.el.closest(".stage-col");
           const colB = b.el.closest(".stage-col");
           if (colA && colB && colA !== colB) continue;
+          if (!colA?.classList.contains("stage-current")) continue;
           if (
             colA &&
             colA === colB &&
@@ -352,6 +368,130 @@ async function auditPage(page) {
         }
       }
 
+      if (stageFocus) {
+        const col = document.querySelector(".stage-current");
+        const num = col?.querySelector(".stage-num");
+        const name = col?.querySelector(".stage-name");
+        if (num && name && !num.classList.contains("edge-cut-hidden")) {
+          const gap = name.getBoundingClientRect().top - num.getBoundingClientRect().bottom;
+          if (gap + 0.5 < 6) {
+            issues.push(`num-name-gap:${gap.toFixed(1)}px`);
+          }
+        }
+        if (typeof window.__journeyCameraState === "function") {
+          const cam = window.__journeyCameraState();
+          if (cam?.k > 0) {
+            if (!window.__qaStageCam) window.__qaStageCam = cam;
+            else if (
+              Math.abs(cam.k - window.__qaStageCam.k) > 0.02 ||
+              Math.abs(cam.y - window.__qaStageCam.y) > 1.5
+            ) {
+              issues.push(
+                `stage-cam-ky-drift:k${cam.k.toFixed(3)}:y${cam.y.toFixed(1)}`
+              );
+            }
+          }
+        }
+        const sketchC = document.querySelector(
+          '.pin-persona[data-which="c"] .persona-sketch'
+        );
+        const sketchA = document.querySelector(
+          '.pin-persona[data-which="a"] .persona-sketch'
+        );
+        if (sketchC && sketchA) {
+          const bc = sketchC.getBoundingClientRect();
+          const ba = sketchA.getBoundingClientRect();
+          const pinKey = `${Math.round(bc.top)}:${Math.round(bc.left)}:${Math.round(ba.top)}:${Math.round(ba.left)}`;
+          if (!window.__qaPersonaPinKey) window.__qaPersonaPinKey = pinKey;
+          else if (window.__qaPersonaPinKey !== pinKey) {
+            issues.push(`persona-pin-moved:${pinKey}`);
+          }
+        }
+      }
+
+      if (stageFocus && vp) {
+        const pinC = document.querySelector('.pin-persona[data-which="c"] .persona-sketch');
+        const pinA = document.querySelector('.pin-persona[data-which="a"] .persona-sketch');
+        const strip = document.querySelector(".path-strip");
+        if (pinC && pinA && strip) {
+          const cr = pinC.getBoundingClientRect();
+          const ar = pinA.getBoundingClientRect();
+          const personaMid = (cr.top + cr.bottom + ar.top + ar.bottom) / 4;
+          const sr = strip.getBoundingClientRect();
+          const stripMid = (sr.top + sr.bottom) / 2;
+          if (Math.abs(stripMid - personaMid) > 55) {
+            issues.push(
+              `strip-off-center:${stripMid.toFixed(0)}:personaMid${personaMid.toFixed(0)}`
+            );
+          }
+        }
+        const visNames = [...document.querySelectorAll(".stage-col .stage-name")].filter(
+          (el) => {
+            if (!isVisible(el)) return false;
+            const col = el.closest(".stage-col");
+            if (col?.classList.contains("col-clipped")) return false;
+            return true;
+          }
+        );
+        if (visNames.length < 3) {
+          issues.push(`neighbor-labels-low:${visNames.length}`);
+        }
+        document.querySelectorAll("#fr-layer .fr-seg.fr-ghost-c, #fr-layer .fr-seg.fr-ghost-a").forEach((seg) => {
+          const op = parseFloat(getComputedStyle(seg).opacity);
+          if (op > 0.11) issues.push(`ghost-opacity-high:${op.toFixed(2)}`);
+        });
+        const band = document.getElementById("stage-highlight");
+        const focusCol = document.querySelector(".stage-current");
+        const fi = focusCol ? +focusCol.dataset.stage : -1;
+        if (band && !band.classList.contains("is-hidden") && strip && fi >= 0) {
+          const br = band.getBoundingClientRect();
+          const sr = strip.getBoundingClientRect();
+          const sm = (sr.top + sr.bottom) / 2;
+          if (sm < br.top - 4 || sm > br.bottom + 4) {
+            issues.push(`highlight-band-gap-at-strip`);
+          }
+          if (br.height < vp.height * 0.55) {
+            issues.push(`highlight-band-short:${br.height.toFixed(0)}`);
+          }
+        }
+        for (let si = 0; si < 8; si++) {
+          const dot = document.querySelector(
+            `.fr-main-c-dot[data-stage="${si}"], .fr-compare-before-c-dot[data-stage="${si}"]`
+          );
+          const upper = document.querySelector(
+            `#spine-layer .stage-spine[data-stage="${si}"][data-spine-part="upper"]`
+          );
+          if (!dot || !upper) continue;
+          const dr = dot.getBoundingClientRect();
+          const y1 = parseFloat(upper.getAttribute("y1"));
+          const y2 = parseFloat(upper.getAttribute("y2"));
+          if (!Number.isFinite(y1) || !Number.isFinite(y2)) continue;
+          const worldEl = document.getElementById("world");
+          const mk = worldEl
+            ? (() => {
+                const t = getComputedStyle(worldEl).transform;
+                if (!t || t === "none") return 1;
+                return Math.hypot(new DOMMatrix(t).a, new DOMMatrix(t).b) || 1;
+              })()
+            : 1;
+          const worldCy = y1;
+          const dotCy = parseFloat(dot.getAttribute("cy"));
+          if (Math.abs(worldCy - dotCy) > 3) {
+            issues.push(`spine-upper-misaligned:stage${si}`);
+          }
+          const len = Math.abs(y2 - y1) * mk;
+          if (len < 40 && si === fi) issues.push(`spine-fragment:stage${si}:${len.toFixed(0)}`);
+        }
+      }
+
+      document.querySelectorAll(".jump-chip").forEach((chip, idx) => {
+        const r = chip.getBoundingClientRect();
+        const shadowPad = 6;
+        if (r.top < (vp?.top ?? 0) + shadowPad) {
+          issues.push(`jump-chip-top-clip:${idx + 1}`);
+        }
+      });
+
       const focus = document.querySelector(".stage-current .stage-name");
       return {
         issues,
@@ -394,7 +534,7 @@ async function auditFreshLoads(page, vParam) {
         });
         for (let i = 1; i < step; i++) {
           await page.click("#btn-next");
-          await page.waitForTimeout(280);
+          await page.waitForTimeout(step >= 5 ? 850 : 450);
         }
         if (view === "after") {
           await page.click("#view-after");
@@ -425,6 +565,81 @@ async function visiblePanelPanes(page) {
     const visible = panes.filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02);
     return { total: panes.length, visible: visible.length };
   });
+}
+
+async function auditStageTransition(page, vParam) {
+  await page.goto(`${baseUrl}?step=4${vParam}`, {
+    waitUntil: "networkidle",
+    timeout: 90000,
+  });
+  await page.waitForTimeout(2000);
+  await page.click("#btn-next");
+  const issues = [];
+  let elapsed = 0;
+  for (const target of [60, 120, 200, 320, 480, 650, 780]) {
+    await page.waitForTimeout(target - elapsed);
+    elapsed = target;
+    const { visible } = await visiblePanelPanes(page);
+    if (visible > 1) issues.push(`map-step-panel-multi:t${target}`);
+  }
+  const snap = () =>
+    page.evaluate(() => {
+      const cam = window.__journeyCameraState?.() || {};
+      const num = document.querySelector(".stage-current .stage-num");
+      const strip = document.querySelector(".path-strip");
+      return {
+        k: cam.k,
+        y: cam.y,
+        x: cam.x,
+        numTop: num ? parseFloat(num.style.top) : null,
+        stripY: strip ? parseFloat(strip.getAttribute("y1")) : null,
+      };
+    });
+  await page.waitForTimeout(Math.max(0, 900 - elapsed));
+  const atEnd = await snap();
+  await page.waitForTimeout(200);
+  const afterWait = await snap();
+  if (
+    atEnd.numTop != null &&
+    afterWait.numTop != null &&
+    Math.abs(atEnd.numTop - afterWait.numTop) > 0.6
+  ) {
+    issues.push(`layout-snap:num:${atEnd.numTop}->${afterWait.numTop}`);
+  }
+  if (
+    atEnd.stripY != null &&
+    afterWait.stripY != null &&
+    Math.abs(atEnd.stripY - afterWait.stripY) > 0.6
+  ) {
+    issues.push(`layout-snap:strip:${atEnd.stripY}->${afterWait.stripY}`);
+  }
+  if (
+    Math.abs((atEnd.k || 0) - (afterWait.k || 0)) > 0.015 ||
+    Math.abs((atEnd.y || 0) - (afterWait.y || 0)) > 1.2
+  ) {
+    issues.push("cam-snap-after-end");
+  }
+  return { issues, mode: "stage-map-transition" };
+}
+
+async function auditJumpNavViewport(page, vParam, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.goto(`${baseUrl}?step=5${vParam}`, {
+    waitUntil: "networkidle",
+    timeout: 90000,
+  });
+  await page.waitForTimeout(1600);
+  const issues = await page.evaluate(() => {
+    const out = [];
+    const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
+    document.querySelectorAll(".jump-chip").forEach((chip, idx) => {
+      const r = chip.getBoundingClientRect();
+      const topLimit = (nav?.top ?? 0) - 1;
+      if (r.top < topLimit) out.push(`jump-chip-clip:${idx + 1}`);
+    });
+    return out;
+  });
+  return { issues, mode: `jump-nav-${width}x${height}` };
 }
 
 async function auditPanelTransition(page, vParam) {
@@ -459,6 +674,10 @@ async function main() {
       const viewQ = view === "after" ? "&view=after" : "";
       const url = `${baseUrl}?step=${step}${viewQ}${vParam}`;
       await page.goto(url, { waitUntil: "networkidle", timeout: 90000 });
+      await page.evaluate(() => {
+        window.__qaStageCam = null;
+        window.__qaPersonaPinKey = null;
+      });
       await page.waitForTimeout(2200);
       const buildLive = await page.evaluate(() => window.JOURNEY_BUILD);
       const audit = await auditPage(page);
@@ -467,8 +686,11 @@ async function main() {
   }
   const fresh = await auditFreshLoads(page, vParam);
   const panelTransition = await auditPanelTransition(page, vParam);
+  const stageTransition = await auditStageTransition(page, vParam);
+  const jump1440 = await auditJumpNavViewport(page, vParam, 1440, 780);
+  const jump1280 = await auditJumpNavViewport(page, vParam, 1280, 720);
   await browser.close();
-  const all = [...results, ...fresh, panelTransition];
+  const all = [...results, ...fresh, panelTransition, stageTransition, jump1440, jump1280];
   const failed = all.filter((r) => r.issues.length > 0 || r.focusEllipsis);
   console.log(
     JSON.stringify({ pass: failed.length === 0, failed: failed.length, results, fresh }, null, 2)

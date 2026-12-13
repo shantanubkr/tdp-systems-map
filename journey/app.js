@@ -55,6 +55,11 @@
 
   const PERSONA_CONTENT_GAP_PX = 24;
   const STAGE_FOCUS_BIAS = 0.4;
+  const STAGE_PIN_FRAC_C = 0.26;
+  const STAGE_PIN_FRAC_A = 0.72;
+  const MIN_NUM_NAME_GAP_SCREEN_PX = 6;
+  const STAGE_LOCK_REF = 2;
+  let stageLockedKyCache = null;
 
   function interventionForStage(i) {
     return INTERVENTIONS.find((inv) => inv.stage === i);
@@ -439,9 +444,37 @@
   }
 
   function refineStageCameraVert(focus) {
+    const step = D.presentation[stepIndex];
+    if (step && step.stage != null) return;
     const st = camera.getState();
     const y = stageCameraY(focus, viewMode, st.k, st.x);
     camera.setState({ k: st.k, x: st.x, y });
+  }
+
+  function invalidateStageLockedKy() {
+    stageLockedKyCache = null;
+  }
+
+  function getStageLockedKy() {
+    if (stageLockedKyCache) return stageLockedKyCache;
+    const refStage = STAGE_LOCK_REF;
+    const ins = getCameraInsets();
+    const box = stageViewBox(refStage, ins);
+    const resolved = camera.resolveBoxTarget(box, 16, false, {
+      maxK: 2.05,
+      focusX: STAGE_X[refStage],
+      focusBias: STAGE_FOCUS_BIAS,
+    });
+    const k = resolved.k;
+    const x = resolved.x;
+    const y = stageCameraY(refStage, "before", k, x);
+    stageLockedKyCache = { k, y };
+    return stageLockedKyCache;
+  }
+
+  function cameraXForStageFocus(stageIdx, k) {
+    const v = camera.view();
+    return v.L + v.vw * STAGE_FOCUS_BIAS - STAGE_X[stageIdx] * k;
   }
 
   function cameraTargetForStep(step) {
@@ -449,15 +482,19 @@
     let box = shot.box;
     if (step.stage != null) box = stageViewBox(step.stage, getCameraInsets());
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
-    const target = camera.resolveBoxTarget(box, pad, shot.solo, {
+    if (step.stage != null) {
+      const locked = getStageLockedKy();
+      return {
+        k: locked.k,
+        y: locked.y,
+        x: cameraXForStageFocus(step.stage, locked.k),
+      };
+    }
+    return camera.resolveBoxTarget(box, pad, shot.solo, {
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
       focusBias: shot.focusBias,
     });
-    if (step.stage != null) {
-      target.y = stageCameraY(step.stage, viewMode, target.k, target.x);
-    }
-    return target;
   }
 
   function laneDotWorldY(which, stageIdx, view, valsOpt) {
@@ -485,6 +522,21 @@
   }
 
   function alignPersonaPinboard(step) {
+    const board = document.getElementById("persona-pinboard");
+    if (board && !board.classList.contains("is-hidden") && step.stage != null) {
+      const vpr = viewport.getBoundingClientRect();
+      const br = board.getBoundingClientRect();
+      ["c", "a"].forEach((w) => {
+        const pin = board.querySelector(`.pin-persona[data-which="${w}"]`);
+        if (!pin) return;
+        const frac = w === "c" ? STAGE_PIN_FRAC_C : STAGE_PIN_FRAC_A;
+        pin.style.position = "absolute";
+        pin.style.left = "0";
+        pin.style.top = `${vpr.top + vpr.height * frac - br.top - pin.offsetHeight / 2}px`;
+      });
+      enforcePersonaContentGap();
+      return;
+    }
     alignPersonaPinboardToLanes(
       step,
       viewMode,
@@ -832,6 +884,31 @@
     });
   }
 
+  function enforceNumNameGap() {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const k = layoutZoomK();
+    world.querySelectorAll(".stage-col.stage-current").forEach((col) => {
+      const num = col.querySelector(".stage-num");
+      const name = col.querySelector(".stage-name");
+      if (!num || !name) return;
+      if (num.classList.contains("edge-cut-hidden") || name.classList.contains("edge-cut-hidden")) return;
+      const nr = num.getBoundingClientRect();
+      const nameR = name.getBoundingClientRect();
+      if (nr.height < 2 || nameR.height < 2) return;
+      const gap = nameR.top - nr.bottom;
+      if (gap + 0.5 < MIN_NUM_NAME_GAP_SCREEN_PX) {
+        const shift = (MIN_NUM_NAME_GAP_SCREEN_PX - gap) / k;
+        const numTop = parseFloat(num.style.top) || 0;
+        num.style.top = `${numTop - shift}px`;
+        const callout = col.querySelector(".intervention-callout");
+        if (callout) {
+          const ct = parseFloat(callout.style.top) || 0;
+          callout.style.top = `${ct - shift}px`;
+        }
+      }
+    });
+  }
+
   function enforceCalloutNumGap() {
     if (!app.classList.contains("step-stage-focus")) return;
     const k = layoutZoomK();
@@ -964,6 +1041,7 @@
       enforceCalloutNameGap();
       resolveCalloutStacking();
       syncCalloutBoxSize();
+      enforceNumNameGap();
     }
     syncStageStripTypography();
     syncStageMapLines();
@@ -975,6 +1053,128 @@
       });
       resolveCalloutStacking();
       syncEdgeClipLabels();
+    }
+  }
+
+  function syncStageFocusLayoutComplete(step) {
+    if (!step || step.stage == null) return;
+    syncStageStripLayout(step);
+    syncCalloutFit();
+    syncStageHighlight(step.stage);
+  }
+
+  function captureStageLayoutSnapshot() {
+    const cols = {};
+    for (let i = 0; i < STAGE_N; i++) {
+      const col = world.querySelector(`.stage-col[data-stage="${i}"]`);
+      if (!col) continue;
+      const ts = col.querySelector(".title-slot");
+      const icons = col.querySelector(".stage-icons");
+      const num = col.querySelector(".stage-num");
+      const callout = col.querySelector(".intervention-callout");
+      const name = col.querySelector(".stage-name");
+      cols[i] = {
+        titleTop: parseFloat(ts?.style.top) || 0,
+        titleH: parseFloat(ts?.style.height) || TITLE_SLOT_H,
+        iconsTop: parseFloat(icons?.style.top) || 0,
+        numTop: parseFloat(num?.style.top) || 0,
+        calloutTop: parseFloat(callout?.style.top) || 0,
+        numFont: num?.style.fontSize || "",
+        nameFont: name?.style.fontSize || "",
+      };
+    }
+    let stripYVal = stripY;
+    const pathStrip = world.querySelector(".path-strip");
+    if (pathStrip) {
+      const y1 = parseFloat(pathStrip.getAttribute("y1"));
+      if (Number.isFinite(y1)) stripYVal = y1;
+    }
+    const band = world.querySelector("#stage-highlight");
+    let highlight = null;
+    if (band && !band.classList.contains("is-hidden")) {
+      highlight = {
+        left: parseFloat(band.style.left) || 0,
+        top: parseFloat(band.style.top) || 0,
+        width: parseFloat(band.style.width) || 0,
+        height: parseFloat(band.style.height) || 0,
+      };
+    }
+    return { cols, stripY: stripYVal, highlight };
+  }
+
+  function mixStageLayoutSnapshots(from, to, t) {
+    const out = { cols: {}, stripY: from.stripY + (to.stripY - from.stripY) * t, highlight: null };
+    for (let i = 0; i < STAGE_N; i++) {
+      const a = from.cols[i];
+      const b = to.cols[i];
+      if (!a || !b) continue;
+      out.cols[i] = {
+        titleTop: a.titleTop + (b.titleTop - a.titleTop) * t,
+        titleH: a.titleH + (b.titleH - a.titleH) * t,
+        iconsTop: a.iconsTop + (b.iconsTop - a.iconsTop) * t,
+        numTop: a.numTop + (b.numTop - a.numTop) * t,
+        calloutTop: a.calloutTop + (b.calloutTop - a.calloutTop) * t,
+        numFont: t >= 0.995 ? b.numFont : a.numFont,
+        nameFont: t >= 0.995 ? b.nameFont : a.nameFont,
+      };
+    }
+    if (from.highlight && to.highlight) {
+      out.highlight = {
+        left: from.highlight.left + (to.highlight.left - from.highlight.left) * t,
+        width: from.highlight.width + (to.highlight.width - from.highlight.width) * t,
+      };
+    } else if (t >= 0.995 && to.highlight) {
+      out.highlight = {
+        left: to.highlight.left,
+        width: to.highlight.width,
+      };
+    }
+    return out;
+  }
+
+  function applyStageLayoutSnapshot(snap, duringLerp) {
+    for (let i = 0; i < STAGE_N; i++) {
+      const c = snap.cols[i];
+      if (!c) continue;
+      const col = world.querySelector(`.stage-col[data-stage="${i}"]`);
+      if (!col) continue;
+      const ts = col.querySelector(".title-slot");
+      const icons = col.querySelector(".stage-icons");
+      const num = col.querySelector(".stage-num");
+      const callout = col.querySelector(".intervention-callout");
+      const name = col.querySelector(".stage-name");
+      if (ts) {
+        ts.style.top = `${c.titleTop}px`;
+        ts.style.height = `${c.titleH}px`;
+      }
+      if (icons) icons.style.top = `${c.iconsTop}px`;
+      if (num) {
+        num.style.top = `${c.numTop}px`;
+        if (c.numFont) num.style.fontSize = c.numFont;
+      }
+      if (name && c.nameFont) name.style.fontSize = c.nameFont;
+      if (callout) callout.style.top = `${c.calloutTop}px`;
+    }
+    world.querySelectorAll(".path-strip").forEach((line) => {
+      line.setAttribute("y1", String(snap.stripY));
+      line.setAttribute("y2", String(snap.stripY));
+    });
+    const band = world.querySelector("#stage-highlight");
+    const focusCol = world.querySelector(".stage-col.stage-current");
+    const focusIdx = focusCol ? +focusCol.dataset.stage : NaN;
+    if (band && Number.isFinite(focusIdx)) {
+      const hr = highlightBandRect(focusIdx);
+      band.classList.remove("is-hidden");
+      if (snap.highlight) {
+        band.style.left = `${snap.highlight.left}px`;
+        band.style.width = `${snap.highlight.width}px`;
+      }
+      band.style.top = `${hr.top}px`;
+      band.style.height = `${hr.height}px`;
+    }
+    if (!duringLerp) {
+      syncStageSpineToIconRow();
+      syncInterventionLeaders(columnStripForMode("stage"));
     }
   }
 
@@ -1456,7 +1656,7 @@
     const pts = lanePts(vals, band, beforeLine, which);
     return coloredSegments(pts, vals, `fr-ghost-${which}`, beforeLine, false, {
       sw: GHOST_LINE_SW,
-      opacity: GHOST_LINE_OP,
+      opacity: 1,
     });
   }
 
@@ -1513,7 +1713,8 @@
           const cy = valueToY(cBand, frustrationVals("c", vk)[i]);
           const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
           const isAfter = vk === "after";
-          const op = compare ? (isAfter ? 0.38 : 0.52) : 0.48;
+          const spineFocus = focusStage < 0 || i === focusStage;
+          const op = compare ? (isAfter ? 0.38 : 0.52) : spineFocus ? 0.48 : 0.22;
           const dash = compare && isAfter ? ' stroke-dasharray="10 7"' : "";
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
           spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
@@ -1582,11 +1783,11 @@
     if (!layer) return;
     let html = coloredSegments(gpc, ggc, "fr-ghost-c", ghostJgC > 0.5, false, {
       sw: GHOST_LINE_SW,
-      opacity: GHOST_LINE_OP,
+      opacity: 1,
     });
     html += coloredSegments(gpa, gga, "fr-ghost-a", ghostJgA > 0.5, false, {
       sw: GHOST_LINE_SW,
-      opacity: GHOST_LINE_OP,
+      opacity: 1,
     });
     html += coloredSegments(pc, vc, clsC, jagC > 0.5, false);
     html += coloredSegments(pa, va, clsA, jagA > 0.5, false);
@@ -1645,8 +1846,7 @@
     });
 
     const cam0 = camera.getState();
-    const camFinalY =
-      step.stage != null ? stageCameraY(step.stage, toView, cam0.k, cam0.x) : cam0.y;
+    const stageCam = step.stage != null ? cameraTargetForStep(step) : null;
     const jagToEnd = toView === "before" ? 1 : 0;
     const jagFromEnd = toView === "before" ? 0 : 1;
     const ghostJagToEnd = toView === "before" ? 0 : 1;
@@ -1679,17 +1879,16 @@
 
       const si = frustrationStageForStep(step);
       syncMorphGauges(si, vc, va, e);
-      if (step.stage != null) {
-        const y = cam0.y + (camFinalY - cam0.y) * e;
-        camera.setState({ k: cam0.k, x: cam0.x, y });
-        alignPersonaPinboardToLanes(step, toView, vc, va);
-        enforcePersonaContentGap();
+      if (step.stage != null && stageCam) {
+        camera.setState({ k: stageCam.k, x: stageCam.x, y: stageCam.y });
+        alignPersonaPinboard(step);
       }
       if (u < 1) {
         morphAnim = requestAnimationFrame(stepFrame);
       } else {
         app.classList.remove("view-morphing");
-        camera.setState({ k: cam0.k, x: cam0.x, y: camFinalY });
+        if (stageCam) camera.setState(stageCam);
+        else camera.setState({ k: cam0.k, x: cam0.x, y: cam0.y });
         renderMorphFrame(
           toC,
           toA,
@@ -2309,11 +2508,11 @@
       colorKey.setAttribute("aria-hidden", showKey ? "false" : "true");
     }
 
-    const viewWin = detailOn ? stageViewBox(focus, getCameraInsets()) : null;
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
       const inWindow =
-        !detailOn || (viewWin && stageIdx >= viewWin.i0 && stageIdx <= viewWin.i1);
+        !detailOn ||
+        (stageIdx >= Math.max(0, focus - 2) && stageIdx <= Math.min(STAGE_N - 1, focus + 2));
       col.classList.toggle("dim", detailOn && !inWindow);
       col.classList.toggle("stage-current", stageIdx === focus);
     });
@@ -2339,7 +2538,9 @@
       compareLeg.setAttribute("aria-hidden", showLeg ? "false" : "true");
     }
 
-    syncStageStripLayout(step);
+    if (!o.deferStageLayout) {
+      syncStageStripLayout(step);
+    }
     const focusStage = step.stage != null ? step.stage : -1;
     if (step.id === "compare") renderMapGraphics(viewMode, true, focusStage);
     else renderMapGraphics(viewMode, false, focusStage);
@@ -2354,9 +2555,11 @@
     } else {
       syncStagePanel(step);
     }
-    syncStageHighlight(focus);
+    if (!o.deferStageLayout) {
+      syncStageHighlight(focus);
+      if (detailOn) syncCalloutFit();
+    }
     syncQuotePins();
-    if (detailOn) syncCalloutFit();
 
     if (step.id === "personas") {
       openPersonaModal(["c", "a"], step);
@@ -2491,6 +2694,7 @@
     if (navLock && userNav) return;
     stagePanelMode = "stage";
     closeSidebar();
+    const prevStep = D.presentation[stepIndex];
     stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
     writeUrl(stepIndex, viewMode);
     const step = D.presentation[stepIndex];
@@ -2501,61 +2705,73 @@
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     const shot = tourShot(step);
     const stepAnim = userNav && !prefersReducedMotion();
-    applyStepLayers(step, { animatePanel: stepAnim });
+    const stageToStage =
+      stepAnim && prevStep.stage != null && step.stage != null && prevStep.stage !== step.stage;
+    let layoutFrom = null;
+    let layoutTo = null;
+    if (stageToStage) layoutFrom = captureStageLayoutSnapshot();
+    applyStepLayers(step, { animatePanel: stepAnim, deferStageLayout: stageToStage });
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
-    const onEnd = (e) => {
-      if (e >= 1) {
-        navLock = false;
-        syncNavButtons();
+    const finishStep = (e) => {
+      if (e < 1) return;
+      navLock = false;
+      syncNavButtons();
+      if (step.stage != null) {
+        if (layoutTo) applyStageLayoutSnapshot(layoutTo);
+        syncStageFocusLayoutComplete(step);
+        alignPersonaPinboard(step);
+        enforcePersonaContentGap();
+        scheduleStageLabelLayout();
+      } else {
         syncInterventionLeaders();
-        if (step.stage != null) {
-          alignPersonaPinboard(step);
-          enforcePersonaContentGap();
-          scheduleStageLabelLayout();
-        } else {
-          syncOverviewPersonaScale();
-          scheduleOverviewLayout();
-        }
-        updatePanelScrollFade();
-        requestAnimationFrame(() => runLayoutQA(step));
+        syncOverviewPersonaScale();
+        scheduleOverviewLayout();
       }
+      updatePanelScrollFade();
+      requestAnimationFrame(() => runLayoutQA(step));
     };
+    if (stageToStage) {
+      syncStageFocusLayoutComplete(step);
+      layoutTo = captureStageLayoutSnapshot();
+      applyStageLayoutSnapshot(layoutFrom);
+      const locked = getStageLockedKy();
+      const fromX = cameraXForStageFocus(prevStep.stage, locked.k);
+      const toX = cameraXForStageFocus(step.stage, locked.k);
+      camera.setState({ k: locked.k, y: locked.y, x: fromX });
+      const flyMs = shot.ms || 700;
+      camera.flyTo({ k: locked.k, x: toX, y: locked.y }, flyMs, (e) => {
+        applyStageLayoutSnapshot(mixStageLayoutSnapshots(layoutFrom, layoutTo, e), true);
+        syncStageHighlight(step.stage);
+        if (e >= 1) finishStep(e);
+      });
+      alignPersonaPinboard(step);
+      return;
+    }
     if (step.stage != null) {
-      shot.box = stageViewBox(step.stage, getCameraInsets());
+      const target = cameraTargetForStep(step);
+      const flyMs = stepAnim ? shot.ms || 820 : 0;
+      if (!stepAnim) {
+        camera.setState(target);
+        syncStageFocusLayoutComplete(step);
+        alignPersonaPinboard(step);
+        finishStep(1);
+        return;
+      }
+      const from = camera.getState();
+      camera.flyTo(target, flyMs, (e) => {
+        if (step.stage != null) alignPersonaPinboard(step);
+        if (e >= 1) finishStep(e);
+      });
+      alignPersonaPinboard(step);
+      return;
     }
     const flyMs = stepAnim ? shot.ms || 820 : 0;
-    const refineY =
-      step.stage != null
-        ? (t) => stageCameraY(step.stage, viewMode, t.k, t.x)
-        : undefined;
-    const onFlyTick = (e) => {
-      if (step.stage != null) {
-        const st = camera.getState();
-        camera.setState({
-          ...st,
-          y: stageCameraY(step.stage, viewMode, st.k, st.x),
-        });
-        alignPersonaPinboardToLanes(
-          step,
-          viewMode,
-          frustrationVals("c", viewMode),
-          frustrationVals("a", viewMode)
-        );
-        enforcePersonaContentGap();
-      }
-      if (e >= 1) onEnd(e);
-    };
-    camera.flyToBox(shot.box, pad, flyMs, shot.solo, flyMs > 0 ? onFlyTick : onEnd, {
+    camera.flyToBox(shot.box, pad, flyMs, shot.solo, finishStep, {
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
       focusBias: shot.focusBias,
-      refineY,
     });
-    if (step.stage != null && !userNav) {
-      alignPersonaPinboard(step);
-    } else if (step.id === "overview" || step.id === "compare") {
-      syncOverviewPersonaScale();
-    }
+    if (step.id === "overview" || step.id === "compare") syncOverviewPersonaScale();
   }
 
   function rectsOverlap(a, b) {
@@ -2703,12 +2919,14 @@
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
   window.addEventListener("resize", () => {
+    invalidateStageLockedKy();
     camera.resize();
     const step = D.presentation[stepIndex];
     if (step.stage != null) {
+      camera.setState(cameraTargetForStep(step));
+      syncStageFocusLayoutComplete(step);
       alignPersonaPinboard(step);
       enforcePersonaContentGap();
-      scheduleStageLabelLayout();
     } else {
       syncOverviewPersonaScale();
       scheduleOverviewLayout();
@@ -2732,6 +2950,7 @@
   syncInterventionLeaders();
   wireMap();
   buildJumpNav();
+  window.__journeyCameraState = () => camera.getState();
   document.getElementById("view-before").classList.toggle("on", viewMode === "before");
   document.getElementById("view-after").classList.toggle("on", viewMode === "after");
   app.classList.toggle("view-after", viewMode === "after");
