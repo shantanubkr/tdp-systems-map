@@ -284,14 +284,16 @@ body::after {
 .chaos-layer {
   position: absolute;
   top: 2%;
-  left: 4%;
-  right: 4%;
+  left: 18%;
+  right: 18%;
+  width: auto;
   display: flex;
-  flex-wrap: nowrap;
+  flex-direction: row;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
   align-items: flex-start;
-  max-height: 16%;
+  max-height: 20%;
   overflow: visible;
   pointer-events: none;
   z-index: 6;
@@ -341,7 +343,7 @@ body::after {
 }
 
 .app.step-stage .actor img {
-  height: clamp(176px, 26vh, 218px);
+  height: clamp(148px, 20vh, 172px);
 }
 
 .story-scene.is-people .actor img {
