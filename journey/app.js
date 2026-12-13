@@ -360,7 +360,7 @@
       const slot = col.querySelector(".title-slot");
       const num = col.querySelector(".stage-num");
       const icons = col.querySelector(".stage-icons");
-      const nameTop = onStrip ? stripY - h / 2 : iconsTop - gapNameIconsW - h;
+      const nameTop = onStrip ? stripY - h - 20 : iconsTop - gapNameIconsW - h;
       if (slot) {
         slot.style.top = `${nameTop}px`;
         slot.style.height = `${h}px`;
@@ -686,14 +686,16 @@
       bottom: r.bottom - vr.top,
     });
     const out = [];
-    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
-    if (col) {
+    const cols = app.classList.contains("step-stage-focus")
+      ? world.querySelectorAll(".stage-col:not(.dim):not(.col-clipped)")
+      : world.querySelectorAll(`.stage-col[data-stage="${stageIdx}"]`);
+    cols.forEach((col) => {
       col.querySelectorAll(".intervention-callout, .stage-icons, .intervention-stack").forEach((el) => {
-        if (el.classList.contains("callout-hidden")) return;
+        if (el.classList.contains("callout-hidden") || el.classList.contains("callout-view-hidden")) return;
         const r = el.getBoundingClientRect();
         if (r.width > 3 && r.height > 3) out.push(local(r));
       });
-    }
+    });
     world.querySelectorAll(".sticky-note").forEach((el) => {
       if (getComputedStyle(el).visibility === "hidden") return;
       const r = el.getBoundingClientRect();
@@ -776,12 +778,16 @@
       sy = originSy + (sy - originSy) * s;
     }
     if (tokenHitsBlockers(sx, sy, anchor, blockers)) {
-      const nudged = nudgeTokenFromBlockers(sx, sy, anchor, blockers, safe);
-      sx = nudged.sx;
-      sy =
-        Math.abs(nudged.sy - originSy) > TOKEN_FOCUS_MAX_VERT
-          ? originSy + Math.sign(nudged.sy - originSy) * TOKEN_FOCUS_MAX_VERT
-          : nudged.sy;
+      sx = originSx + (which === "c" ? -52 : 52);
+      sy = originSy;
+      if (tokenHitsBlockers(sx, sy, anchor, blockers)) {
+        const nudged = nudgeTokenFromBlockers(sx, sy, anchor, blockers, safe);
+        sx = nudged.sx;
+        sy =
+          Math.abs(nudged.sy - originSy) > TOKEN_FOCUS_MAX_VERT
+            ? originSy + Math.sign(nudged.sy - originSy) * TOKEN_FOCUS_MAX_VERT
+            : nudged.sy;
+      }
     }
     setLineTokenDom(which, sx, sy, anchor);
     return { sx, sy, anchor };
@@ -1641,6 +1647,13 @@
   }
 
   function syncEdgeClipLabels() {
+    const step = D.presentation[stepIndex];
+    if (step && mapColumnLabelsShowAll(step)) {
+      world.querySelectorAll(".stage-name, .stage-num, .title-slot").forEach((el) => {
+        el.classList.remove("edge-cut-hidden");
+      });
+      return;
+    }
     if (!app.classList.contains("step-stage-focus")) {
       world.querySelectorAll(".edge-cut-hidden").forEach((el) => el.classList.remove("edge-cut-hidden"));
       return;
@@ -3110,17 +3123,18 @@
   function syncBottomBarTitle(_step) {}
 
   function syncPeopleSlide() {
-    const fill = (heroId, p) => {
-      const el = document.getElementById(heroId);
-      if (!el) return;
-      const src = bust(personaPortrait(p).startsWith("assets/") ? `./${personaPortrait(p)}` : personaPortrait(p));
-      el.innerHTML = `<div class="people-card-portrait-wrap" aria-hidden="true">
-          <img class="people-card-portrait" src="${src}" alt="" width="180" height="180" decoding="async" />
-        </div>
-        <h2 class="people-hero-name">${esc(p.title)}</h2>`;
+    const fill = (which, p) => {
+      const img = document.getElementById(which === "c" ? "people-portrait-c" : "people-portrait-a");
+      const name = document.getElementById(which === "c" ? "people-name-c" : "people-name-a");
+      const src = bust(`./${personaPortrait(p)}`);
+      if (img) {
+        img.src = src;
+        img.loading = "eager";
+      }
+      if (name) name.textContent = p.title;
     };
-    fill("people-hero-c", D.complainant);
-    fill("people-hero-a", D.accused);
+    fill("c", D.complainant);
+    fill("a", D.accused);
   }
 
   function syncMapAreaBelowNav() {
