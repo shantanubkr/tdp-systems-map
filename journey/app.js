@@ -76,6 +76,7 @@
   const CALLOUT_GAP_SCREEN_PX = 12;
   const OVERVIEW_LABEL_SCREEN_PX = 12;
   const OVERVIEW_STICKY_SCREEN_PX = 11;
+  const STAGE_STICKY_SCREEN_PX = 12;
   const OVERVIEW_GAP_NAME_ICONS_SCREEN = 10;
   const OVERVIEW_TITLE_SLOT_MIN = 58;
   const STRIP_LABEL_MIN_SCREEN_PX = 12;
@@ -696,6 +697,88 @@
     });
   }
 
+  function stickyNoteWorldPos(st) {
+    const sx = STAGE_X[st.stage];
+    const top = st.stage === 6 ? cBand.top + 6 : cBand.top + 8;
+    const left = st.stage === 6 ? sx + 42 : sx - 118;
+    return { left, top };
+  }
+
+  function rectsOverlapPad(a, b, pad) {
+    return (
+      a.left < b.right + pad &&
+      a.right > b.left - pad &&
+      a.top < b.bottom + pad &&
+      a.bottom > b.top - pad
+    );
+  }
+
+  function stickyNoteFitsScreen(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
+    const panel = document.querySelector(".stage-panel")?.getBoundingClientRect();
+    const vp = viewport.getBoundingClientRect();
+    const safeTop = (nav?.bottom ?? vp.top) + 6;
+    const safeLeft = Math.max(vp.left + MAP_EDGE_FADE_PX + 6, personaRailScreenRight() + 4);
+    const safeRight = (panel?.left ?? vp.right) - 10;
+    const safeBottom = vp.bottom - 62;
+    if (r.top < safeTop || r.left < safeLeft || r.right > safeRight || r.bottom > safeBottom) {
+      return false;
+    }
+    for (const co of world.querySelectorAll(".intervention-callout:not(.callout-hidden)")) {
+      const br = co.getBoundingClientRect();
+      if (br.width < 4 || br.height < 4) continue;
+      if (rectsOverlapPad(r, br, 4)) return false;
+    }
+    return true;
+  }
+
+  function syncStageStickyNotes() {
+    const step = D.presentation[stepIndex];
+    const detailOn = step && step.stage != null;
+    const onStageTour = detailOn && stepIndex >= 2 && stepIndex <= 9;
+    const focus = step?.stage ?? -1;
+    world.querySelectorAll(".sticky-note").forEach((el) => {
+      const si = +el.dataset.sticky;
+      const st = D.stickies[si];
+      if (!st) return;
+      if (!onStageTour || viewMode !== "before") {
+        el.style.removeProperty("font-size");
+        return;
+      }
+      const inWindow =
+        st.stage >= Math.max(0, focus - 2) && st.stage <= Math.min(STAGE_N - 1, focus + 2);
+      if (!inWindow) return;
+      el.style.visibility = "visible";
+      if (!layoutZoomReady()) return;
+      const k = layoutZoomK();
+      el.style.fontSize = `${screenToWorldPx(clampScreenFontPx(STAGE_STICKY_SCREEN_PX), k)}px`;
+      const base = stickyNoteWorldPos(st);
+      const nudges = [
+        { dx: 0, dy: 0 },
+        { dx: -36, dy: 0 },
+        { dx: 36, dy: 0 },
+        { dx: 0, dy: -22 },
+        { dx: 0, dy: 18 },
+        { dx: -28, dy: -16 },
+        { dx: 44, dy: 12 },
+        { dx: -52, dy: 0 },
+        { dx: 56, dy: -8 },
+      ];
+      let placed = false;
+      for (const n of nudges) {
+        el.style.left = `${base.left + n.dx}px`;
+        el.style.top = `${base.top + n.dy}px`;
+        if (stickyNoteFitsScreen(el)) {
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) el.style.visibility = "hidden";
+    });
+  }
+
   function calloutRectsConflict(a, b, gapPx) {
     return (
       a.left < b.right + gapPx &&
@@ -1070,6 +1153,7 @@
       });
       resolveCalloutStacking();
       syncEdgeClipLabels();
+      syncStageStickyNotes();
     }
   }
 
@@ -1501,7 +1585,7 @@
   function iconsForStage(i, view) {
     const st = D.stages[i];
     if (view !== "after") return [...st.artefacts];
-    if (D.afterGreyStages.includes(i)) return [];
+    if (D.afterGreyStages.includes(i)) return [...st.artefacts];
     if (i === 0) return [...st.artefacts];
     if (i === 1) {
       return [
@@ -2545,6 +2629,9 @@
       if (!detailOn) {
         show = viewMode === "before" && (wide || step.id === "compare");
         if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
+      } else if (viewMode === "before" && stepIndex >= 2 && stepIndex <= 9) {
+        show =
+          stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
       }
       el.style.visibility = show ? "visible" : "hidden";
     });
