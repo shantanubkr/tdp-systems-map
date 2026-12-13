@@ -959,7 +959,7 @@ window.JOURNEY_DATA = {
     {
       "id": "after-1",
       "title": "After",
-      "heading": "Demand notice with First Step pack",
+      "heading": "Demand notice and First Step",
       "lead": "Plain words and tools ride with the notice.",
       "stage": 1,
       "preferView": "after"

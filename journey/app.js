@@ -80,7 +80,7 @@
   const OVERVIEW_GAP_NAME_ICONS_SCREEN = 10;
   const OVERVIEW_TITLE_SLOT_MIN = 58;
   const STRIP_LABEL_MIN_SCREEN_PX = 12;
-  const STRIP_FONT_MIN_SCREEN_PX = 11;
+  const STRIP_FONT_MIN_SCREEN_PX = 13;
   const STRIP_FONT_MAX_SCREEN_PX = 16;
   const STRIP_NAME_MIN_SCREEN_W_PX = 120;
   const FOCUS_NAME_FONT_SCREEN_PX = 15;
@@ -92,7 +92,7 @@
   const GAP_NAME_ICONS = 10;
   const GAP_OVERVIEW_NUM_NAME = 30;
   const FOCUS_NAME_SCREEN_MAX_PX = 240;
-  const FOCUS_NAME_MAX_LINES = 3;
+  const FOCUS_NAME_MAX_LINES = 2;
   const CALLOUT_PAD_PX = 8;
 
   function calloutHeight(inv, compact) {
@@ -103,6 +103,7 @@
 
   function stripModeForStep(step) {
     if (step && (step.id === "overview" || step.id === "compare")) return "overview";
+    if (step && (step.id === "before-intro" || step.id === "before-journey")) return "overview";
     return "stage";
   }
 
@@ -212,7 +213,7 @@
     const natural = Math.ceil(nameEl.scrollHeight);
     nameEl.style.maxWidth = prevMax;
     nameEl.style.maxHeight = prevMaxH;
-    return Math.min(cap, Math.max(STAGE_NUM_H, natural));
+    return Math.max(STAGE_NUM_H, Math.min(cap, natural));
   }
 
   function syncStageNameAndIconBaseline(step, strip) {
@@ -263,7 +264,11 @@
         const ch = inv ? calloutHeight(inv, col.classList.contains("callout-neighbour-short")) : 0;
         if (inv) {
           const gapW = GAP_CALLOUT_NUM_SCREEN_PX / k;
-          callout.style.top = `${numTop - gapW - ch}px`;
+          let lift = 0;
+          if (col.classList.contains("stage-current")) {
+            lift = inv.stack ? 88 / k : 56 / k;
+          }
+          callout.style.top = `${numTop - gapW - ch - lift}px`;
         }
       }
       const icons = col.querySelector(".stage-icons");
@@ -272,7 +277,10 @@
   }
 
   function syncOverviewStripLayout(step) {
-    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    const on =
+      app.classList.contains("step-overview") ||
+      app.classList.contains("step-compare") ||
+      app.classList.contains("step-before-wide");
     if (!on || !layoutZoomReady()) return;
     const k = layoutZoomK();
     syncOverviewMapTypography();
@@ -351,7 +359,13 @@
 
   let overviewLayoutToken = 0;
   function scheduleOverviewLayout() {
-    if (!app.classList.contains("step-overview") && !app.classList.contains("step-compare")) return;
+    if (
+      !app.classList.contains("step-overview") &&
+      !app.classList.contains("step-compare") &&
+      !app.classList.contains("step-before-wide")
+    ) {
+      return;
+    }
     const token = ++overviewLayoutToken;
     const run = () => {
       if (token !== overviewLayoutToken) return;
@@ -367,7 +381,8 @@
     return (
       app.classList.contains("step-stage-focus") ||
       app.classList.contains("step-overview") ||
-      app.classList.contains("step-compare")
+      app.classList.contains("step-compare") ||
+      app.classList.contains("step-before-wide")
     );
   }
 
@@ -633,6 +648,11 @@
       if (r.bottom < vr.top + 20 || r.top > vr.bottom - 20) return;
       if (r.width > 3) out.push(local(r));
     });
+    world.querySelectorAll(".stage-name").forEach((el) => {
+      if (el.classList.contains("edge-cut-hidden")) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 3) out.push(local(r));
+    });
     world.querySelectorAll(`#fr-layer .fr-dot[data-stage="${stageIdx}"]`).forEach((dot) => {
       const r = dot.getBoundingClientRect();
       if (r.width > 2) out.push(local(r));
@@ -648,7 +668,7 @@
     el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
   }
 
-  const TOKEN_MAX_NUDGE = 36;
+  const TOKEN_MAX_NUDGE = 48;
 
   function placeOneLineToken(which, wx, wy, stageIdx) {
     const p = worldToViewport(wx, wy);
@@ -722,12 +742,36 @@
     return app.classList.contains("step-stage-focus") || (step && step.id === "before-journey");
   }
 
+  function nudgeCalloutsAboveTokens(stageIdx) {
+    if (!app.classList.contains("step-stage-focus")) return;
+    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
+    const callout = col?.querySelector(".intervention-callout:not(.callout-hidden)");
+    if (!callout) return;
+    const k = layoutZoomK();
+    const tokenRects = () =>
+      [...document.querySelectorAll("#line-token-layer .line-token img")].map((img) => img.getBoundingClientRect());
+    for (let pass = 0; pass < 6; pass++) {
+      let needWorld = 0;
+      const cr = callout.getBoundingClientRect();
+      for (const tr of tokenRects()) {
+        if (tr.width < 2) continue;
+        const overlap = tr.left < cr.right && tr.right > cr.left && tr.top < cr.bottom && tr.bottom > cr.top;
+        if (!overlap) continue;
+        needWorld = Math.max(needWorld, (cr.bottom - tr.top + 18) / k);
+      }
+      if (needWorld <= 0.5) break;
+      const top = parseFloat(callout.style.top) || 0;
+      callout.style.top = `${top - needWorld}px`;
+    }
+  }
+
   function refreshLineTokenScreen() {
     if (!tokenLayout || !lineTokensOnScreen()) return;
     const { stageIdx, valsC, valsA, c, a } = tokenLayout;
     placeOneLineToken("c", c.x, c.y, stageIdx);
     placeOneLineToken("a", a.x, a.y, stageIdx);
     separateLineTokens();
+    nudgeCalloutsAboveTokens(stageIdx);
   }
 
   function placeLineTokensAtVals(stageIdx, valsC, valsA, blendFrom, blendTo, t) {
@@ -864,20 +908,29 @@
   }
 
   function syncOverviewPersonaScale() {
-    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    const on =
+      app.classList.contains("step-overview") || app.classList.contains("step-compare");
     if (!on) {
       world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
         img.style.height = "";
         img.style.maxWidth = "";
+      });
+      world.querySelectorAll(".persona-rail .lane-name").forEach((el) => {
+        el.style.removeProperty("font-size");
       });
       return;
     }
     const k = Math.max(0.06, camera.getState().k);
     const targetPx = 152;
     const h = Math.min(880, targetPx / k);
+    const labelScreen = Math.max(14, clampScreenFontPx(16));
+    const nameFs = labelScreen / k;
     world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
       img.style.height = `${h}px`;
       img.style.maxWidth = `${Math.round(h * 0.68)}px`;
+    });
+    world.querySelectorAll(".persona-rail .lane-name").forEach((el) => {
+      el.style.fontSize = `${nameFs}px`;
     });
   }
 
@@ -917,7 +970,10 @@
   }
 
   function syncOverviewMapTypography() {
-    const on = app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    const on =
+      app.classList.contains("step-overview") ||
+      app.classList.contains("step-compare") ||
+      app.classList.contains("step-before-wide");
     if (!on) {
       world.querySelectorAll(".intervention-callout, .sticky-note").forEach((el) => {
         el.style.removeProperty("font-size");
@@ -1748,11 +1804,17 @@
     function card(which) {
       const p = personaRecord(which);
       const v = frustrationVals(which, viewMode)[si];
+      const col = frColor(v);
+      const state = frLevelLabel(v);
+      const track = `<div class="fr-gauge fr-gauge-prominent fr-gauge-track-only" aria-hidden="true">
+        <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${col}"></span></div>
+      </div>`;
       return `<div class="pin-persona" data-which="${which}">
-        ${gaugeMarkup(v, true)}
+        ${track}
         <button type="button" class="persona-hit pin-hit" data-which="${which}" aria-label="${esc(p.title)}">
           <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
           <span class="lane-name">${esc(p.title)}</span>
+          <span class="pin-fr-state" style="color:${col}">${esc(state)}</span>
         </button>
       </div>`;
     }
@@ -2304,8 +2366,14 @@
     const board = document.getElementById("persona-pinboard");
     if (board && !board.classList.contains("is-hidden")) {
       board.querySelectorAll(".pin-persona").forEach((pin) => {
-        const v = frustrationVals(pin.dataset.which, viewMode)[si];
+        const which = pin.dataset.which;
+        const v = frustrationVals(which, viewMode)[si];
         applyGaugeMarker(pin.querySelector(".fg-marker"), v);
+        const state = pin.querySelector(".pin-fr-state");
+        if (state) {
+          state.textContent = frLevelLabel(v);
+          state.style.color = frColor(v);
+        }
       });
     }
   }
@@ -2824,6 +2892,13 @@
     fill("people-img-a", "people-hero-a", D.accused);
   }
 
+  function syncMapAreaBelowNav() {
+    const nav = document.querySelector(".jump-nav");
+    if (!nav) return;
+    const bottom = Math.ceil(nav.getBoundingClientRect().bottom + 8);
+    document.documentElement.style.setProperty("--map-area-top", `${bottom}px`);
+  }
+
   function syncSlideChrome(step) {
     const heading = document.getElementById("slide-heading");
     const lead = document.getElementById("slide-lead");
@@ -2849,7 +2924,9 @@
       }
     }
     if (onPeople) syncPeopleSlide();
+    syncMapAreaBelowNav();
     requestAnimationFrame(() => {
+      syncMapAreaBelowNav();
       const h = mapTitleBandHeight();
       document.documentElement.style.setProperty("--map-title-band-h", `${h}px`);
     });
@@ -2869,6 +2946,22 @@
       const show = viewMode === "before" && stage != null && stageIdx >= stage;
       el.style.visibility = show ? "visible" : "hidden";
     });
+  }
+
+  function settleBeforeJourneyFrame(step) {
+    beforeJourneyTokenStage = 7;
+    const locked = getStageLockedKy();
+    const valsC = frustrationVals("c", "before");
+    const valsA = frustrationVals("a", "before");
+    camera.setState({
+      k: locked.k,
+      y: locked.y,
+      x: cameraXForStageFocus(7, locked.k),
+    });
+    syncLineTokensForStep(step, "before");
+    alignPersonaPinboard(step);
+    refreshLineTokenScreen();
+    scheduleOverviewLayout();
   }
 
   function playBeforeJourneyAnimation(step, onDone) {
@@ -2914,10 +3007,16 @@
       if (t < 1) requestAnimationFrame(tick);
       else {
         beforeJourneyTokenStage = 7;
-        camera.setState({ k, y, x: toX });
+        const locked = getStageLockedKy();
+        const fx = cameraXForStageFocus(7, locked.k);
+        camera.setState({ k: locked.k, y: locked.y, x: fx });
         placeLineTokensAtVals(7, valsC, valsA);
         alignPersonaPinboard(step);
         refreshLineTokenScreen();
+        requestAnimationFrame(() => {
+          refreshLineTokenScreen();
+          scheduleOverviewLayout();
+        });
         beforeJourneyPlaying = false;
         navLock = false;
         syncNavButtons();
@@ -3284,6 +3383,7 @@
     syncLaserNavLabels();
     syncJumpNavActive(stepIndex, step);
     syncLineTokensForStep(step, viewMode);
+    if (step.id === "before-intro" || step.id === "before-journey") scheduleOverviewLayout();
   }
 
   function openSidebar(html) {
@@ -3513,7 +3613,9 @@
           syncInterventionLeaders();
           syncOverviewPersonaScale();
           scheduleOverviewLayout();
-          if (step.id === "before-journey") syncLineTokensForStep(step, viewMode);
+          if (step.id === "before-journey") {
+            settleBeforeJourneyFrame(step);
+          }
         }
         updatePanelScrollFade();
         requestAnimationFrame(() => runLayoutQA(step));
@@ -3576,6 +3678,9 @@
       focusBias: shot.focusBias,
     });
     if (step.id === "overview" || step.id === "compare") syncOverviewPersonaScale();
+    if (step.id === "before-journey" && !stepAnim) {
+      requestAnimationFrame(() => settleBeforeJourneyFrame(step));
+    }
   }
 
   function rectsOverlap(a, b) {
@@ -3760,6 +3865,13 @@
   syncInterventionLeaders();
   wireMap();
   buildJumpNav();
+  syncMapAreaBelowNav();
+  window.addEventListener("resize", () => {
+    syncMapAreaBelowNav();
+    const step = D.presentation[stepIndex];
+    syncSlideChrome(step);
+    refreshLineTokenScreen();
+  });
   window.__journeyCameraState = () => camera.getState();
   document.getElementById("view-before").classList.toggle("on", viewMode === "before");
   document.getElementById("view-after").classList.toggle("on", viewMode === "after");
