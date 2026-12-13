@@ -697,10 +697,39 @@
     });
   }
 
+  function worldPosFromScreen(screenLeft, screenTop) {
+    const vpr = viewport.getBoundingClientRect();
+    const k = layoutZoomK();
+    const cam = camera.getState();
+    return {
+      left: (screenLeft - vpr.left - cam.x) / k,
+      top: (screenTop - vpr.top - cam.y) / k,
+    };
+  }
+
   function stickyNoteWorldPos(st) {
     const sx = STAGE_X[st.stage];
-    const top = st.stage === 6 ? cBand.top + 6 : cBand.top + 8;
-    const left = st.stage === 6 ? sx + 42 : sx - 118;
+    let top = st.stage === 6 ? cBand.top + 6 : cBand.top + 8;
+    let left = st.stage === 6 ? sx + 42 : sx - 118;
+    if (!app.classList.contains("step-stage-focus") || viewMode !== "before" || !layoutZoomReady()) {
+      return { left, top };
+    }
+    const navB = document.querySelector(".jump-nav")?.getBoundingClientRect().bottom;
+    const col = world.querySelector(`.stage-col[data-stage="${st.stage}"]:not(.dim)`);
+    if (navB != null && col) {
+      const colR = col.getBoundingClientRect();
+      const screenTop = navB + 10;
+      const screenLeft = colR.left + (st.stage === 6 ? 8 : 6);
+      return worldPosFromScreen(screenLeft, screenTop);
+    }
+    const vpr = viewport.getBoundingClientRect();
+    if (navB != null) {
+      const k = layoutZoomK();
+      const cam = camera.getState();
+      const minScreenY = navB + 8;
+      const minWorldTop = (minScreenY - vpr.top - cam.y) / k;
+      if (top < minWorldTop) top = minWorldTop;
+    }
     return { left, top };
   }
 
@@ -713,13 +742,72 @@
     );
   }
 
+  const STICKY_LINE_DOT_GAP_PX = 8;
+
+  function distPointToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-6) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function stickySamplePoints(r) {
+    return [
+      { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 },
+      { x: r.left + 3, y: r.top + 3 },
+      { x: r.right - 3, y: r.top + 3 },
+      { x: r.left + 3, y: r.bottom - 3 },
+      { x: r.right - 3, y: r.bottom - 3 },
+    ];
+  }
+
+  function stickyNoteClearOfJourneyGeometry(r, gapPx) {
+    for (const dot of world.querySelectorAll("#fr-layer .fr-dot")) {
+      const cs = getComputedStyle(dot);
+      if (parseFloat(cs.opacity) < 0.08) continue;
+      const br = dot.getBoundingClientRect();
+      if (br.width < 1 && br.height < 1) continue;
+      if (rectsOverlapPad(r, br, gapPx)) return false;
+    }
+    const vpr = viewport.getBoundingClientRect();
+    const k = layoutZoomK();
+    const cam = camera.getState();
+    const toScreen = (wx, wy) => ({
+      x: vpr.left + cam.x + wx * k,
+      y: vpr.top + cam.y + wy * k,
+    });
+    const samples = stickySamplePoints(r);
+    for (const seg of world.querySelectorAll("#fr-layer .fr-seg")) {
+      const cs = getComputedStyle(seg);
+      if (parseFloat(cs.opacity) < 0.08) continue;
+      const wx1 = parseFloat(seg.getAttribute("x1"));
+      const wy1 = parseFloat(seg.getAttribute("y1"));
+      const wx2 = parseFloat(seg.getAttribute("x2"));
+      const wy2 = parseFloat(seg.getAttribute("y2"));
+      if (![wx1, wy1, wx2, wy2].every(Number.isFinite)) continue;
+      const p1 = toScreen(wx1, wy1);
+      const p2 = toScreen(wx2, wy2);
+      const sw = parseFloat(seg.getAttribute("stroke-width") || "4");
+      const thresh = gapPx + Math.max(2, (sw * k) / 2);
+      for (const pt of samples) {
+        if (distPointToSegment(pt.x, pt.y, p1.x, p1.y, p2.x, p2.y) < thresh) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function stickyNoteFitsScreen(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
     const panel = document.querySelector(".stage-panel")?.getBoundingClientRect();
     const vp = viewport.getBoundingClientRect();
-    const safeTop = (nav?.bottom ?? vp.top) + 6;
+    const safeTop = (nav?.bottom ?? vp.top) + 8;
     const safeLeft = Math.max(vp.left + MAP_EDGE_FADE_PX + 6, personaRailScreenRight() + 4);
     const safeRight = (panel?.left ?? vp.right) - 10;
     const safeBottom = vp.bottom - 62;
@@ -731,6 +819,7 @@
       if (br.width < 4 || br.height < 4) continue;
       if (rectsOverlapPad(r, br, 4)) return false;
     }
+    if (!stickyNoteClearOfJourneyGeometry(r, STICKY_LINE_DOT_GAP_PX)) return false;
     return true;
   }
 
@@ -754,18 +843,48 @@
       if (!layoutZoomReady()) return;
       const k = layoutZoomK();
       el.style.fontSize = `${screenToWorldPx(clampScreenFontPx(STAGE_STICKY_SCREEN_PX), k)}px`;
-      const base = stickyNoteWorldPos(st);
-      const nudges = [
+      let base = stickyNoteWorldPos(st);
+      const navB = document.querySelector(".jump-nav")?.getBoundingClientRect().bottom;
+      const col = world.querySelector(`.stage-col[data-stage="${st.stage}"]`);
+      if (navB != null && col) {
+        const colR = col.getBoundingClientRect();
+        base = worldPosFromScreen(
+          colR.left + (st.stage === 6 ? 8 : 6),
+          navB + 10
+        );
+      }
+      const shared = [
         { dx: 0, dy: 0 },
+        { dx: -48, dy: 0 },
+        { dx: -96, dy: 0 },
+        { dx: -72, dy: 8 },
+        { dx: -48, dy: 12 },
+        { dx: 0, dy: 12 },
         { dx: -36, dy: 0 },
         { dx: 36, dy: 0 },
+        { dx: -120, dy: 0 },
+        { dx: -96, dy: 16 },
+        { dx: -96, dy: 24 },
+        { dx: -88, dy: 20 },
+        { dx: -104, dy: 28 },
+        { dx: 0, dy: 20 },
+        { dx: -64, dy: 24 },
+        { dx: -72, dy: 28 },
         { dx: 0, dy: -22 },
-        { dx: 0, dy: 18 },
         { dx: -28, dy: -16 },
         { dx: 44, dy: 12 },
         { dx: -52, dy: 0 },
         { dx: 56, dy: -8 },
       ];
+      const stageSixFirst = [
+        { dx: -100, dy: 36 },
+        { dx: -100, dy: 44 },
+        { dx: -110, dy: 40 },
+        { dx: -90, dy: 44 },
+        { dx: -120, dy: 48 },
+        { dx: -100, dy: 48 },
+      ];
+      const nudges = st.stage === 6 ? [...stageSixFirst, ...shared] : shared;
       let placed = false;
       for (const n of nudges) {
         el.style.left = `${base.left + n.dx}px`;
