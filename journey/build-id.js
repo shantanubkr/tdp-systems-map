@@ -1,1 +1,1 @@
-window.JOURNEY_BUILD = "story7";
+window.JOURNEY_BUILD = "laser1";

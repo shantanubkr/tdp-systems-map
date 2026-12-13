@@ -930,8 +930,12 @@ window.JOURNEY_DATA = {
   },
   "presentation": [
     {
-      "id": "people",
-      "title": "Who is in this story"
+      "id": "overview",
+      "title": "Eight steps in a Section 138 cheque bounce case"
+    },
+    {
+      "id": "personas",
+      "title": "Meet the complainant and the accused"
     },
     {
       "id": "stage-0",
