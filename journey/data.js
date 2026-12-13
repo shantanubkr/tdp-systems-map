@@ -1024,6 +1024,7 @@ window.JOURNEY_DATA = {
     "roleLabel": "Confused complainant",
     "summary": "Seeking recovery of money tied up in a prolonged dispute.",
     "image": "assets/confused_complainant.png",
+    "portrait": "assets/complainant_bust.webp",
     "allies": [
       {
         "label": "Bank"
@@ -1066,6 +1067,7 @@ window.JOURNEY_DATA = {
     "roleLabel": "Uncertain accused",
     "summary": "Open to resolving the dispute but needs a workable arrangement.",
     "image": "assets/uncertain_accused.png",
+    "portrait": "assets/accused_bust.webp",
     "allies": [
       {
         "label": "Accused's advocate"

@@ -9,8 +9,9 @@ const base =
 const build = process.argv[3] || "";
 const baseUrl = base.endsWith("/") ? base : `${base}/`;
 
-const MIN_LABEL_SCREEN_PX = 12;
-const MAX_LABEL_SCREEN_PX = 16;
+const MIN_LABEL_SCREEN_PX = 13;
+const MAX_LABEL_SCREEN_PX = 19;
+const MAP_FOCUS_LABEL_MAX_PX = 19;
 const MIN_NAME_SCREEN_W_PX = 120;
 const MIN_CALLOUT_NUM_GAP_PX = 10;
 const MIN_CALLOUT_CALLOUT_GAP_PX = 12;
@@ -70,7 +71,9 @@ async function auditPage(page) {
             `font-small:${el.className}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 36)}`
           );
         }
-        if (sf - 0.5 > maxLabelPx) {
+        const maxPx =
+          el.classList.contains("stage-name") && stageFocus ? MAP_FOCUS_LABEL_MAX_PX : maxLabelPx;
+        if (sf - 0.5 > maxPx) {
           issues.push(
             `font-large:${el.className}:${sf.toFixed(1)}px:${(el.textContent || "").slice(0, 36)}`
           );
@@ -222,8 +225,42 @@ async function auditPage(page) {
 
       const overviewMode =
         appEl?.classList.contains("step-overview") ||
-        appEl?.classList.contains("step-compare");
+        appEl?.classList.contains("step-compare") ||
+        appEl?.classList.contains("step-before-wide");
       if (overviewMode) {
+        const mapNames = [...document.querySelectorAll(".stage-col .stage-name")].filter(
+          isVisible
+        );
+        for (let i = 0; i < mapNames.length; i++) {
+          for (let j = i + 1; j < mapNames.length; j++) {
+            const a = mapNames[i].getBoundingClientRect();
+            const b = mapNames[j].getBoundingClientRect();
+            if (
+              a.left < b.right &&
+              a.right > b.left &&
+              a.top < b.bottom &&
+              a.bottom > b.top
+            ) {
+              issues.push(
+                `map-label-overlap:${(mapNames[i].textContent || "").slice(0, 14)}x${(mapNames[j].textContent || "").slice(0, 14)}`
+              );
+            }
+          }
+        }
+        if (vp) {
+          const mapR = document.querySelector(".map-shift")?.getBoundingClientRect();
+          const safeL = (mapR?.left ?? vp.left) + edgeFadePx + edgePadPx;
+          const safeR = (mapR?.right ?? vp.right) - edgeFadePx - edgePadPx;
+          for (const name of mapNames) {
+            const r = name.getBoundingClientRect();
+            const clip = Math.max(safeL - r.left, r.right - safeR, 0);
+            if (clip > 2) {
+              issues.push(
+                `map-label-clip:${(name.textContent || "").slice(0, 20)}:${clip.toFixed(0)}px`
+              );
+            }
+          }
+        }
         const nameIconGapPx = 8;
         // matches OVERVIEW_GAP_NAME_ICONS_SCREEN (10px) with subpixel tolerance
         document.querySelectorAll(".stage-col").forEach((col) => {

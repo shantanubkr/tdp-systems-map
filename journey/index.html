@@ -101,7 +101,11 @@
 
       <footer class="chrome bottom-bar">
         <div class="bar-caption">
-          <p id="progress" class="progress">1 of 10</p>
+          <p class="progress-row">
+            <span id="progress" class="progress">1 of 10</span>
+            <span class="progress-sep" aria-hidden="true">·</span>
+            <button type="button" id="btn-restart" class="btn-restart">Restart</button>
+          </p>
         </div>
         <div class="view-toggle" role="group" aria-label="Before or after">
           <span class="view-toggle-thumb" aria-hidden="true"></span>
