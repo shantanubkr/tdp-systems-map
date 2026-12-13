@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Section 138 cheque bounce story, Taarikh pe Taarikh."
+      content="Section 138 cheque bounce journey map, Taarikh pe Taarikh."
     />
-    <title>Cheque bounce story, Taarikh pe Taarikh</title>
+    <title>Cheque bounce journey, Taarikh pe Taarikh</title>
     <link rel="icon" href="./assets/brand/logo.svg" type="image/svg+xml" />
     <script src="./build-id.js"></script>
     <link rel="stylesheet" href="./styles.css" id="journey-css" />
@@ -21,72 +21,72 @@
   </head>
   <body>
     <div class="app" id="app">
+      <nav id="jump-nav" class="jump-nav chrome" aria-label="Jump to stop"></nav>
+
+      <div id="map-shift" class="map-shift">
+        <div id="persona-pinboard" class="persona-pinboard chrome is-hidden" aria-hidden="true"></div>
+        <div id="viewport" class="viewport">
+          <div class="map-edge-fade map-edge-fade-left" aria-hidden="true"></div>
+          <div class="map-edge-fade map-edge-fade-right" aria-hidden="true"></div>
+          <div id="world" class="world"></div>
+        </div>
+        <div id="fr-color-key" class="fr-color-key chrome is-hidden" aria-hidden="true">
+          <span class="fck-top">High</span>
+          <div class="fck-bar"><span class="fck-mid">Middle</span></div>
+          <span class="fck-bottom">Low</span>
+        </div>
+        <div id="compare-legend" class="compare-legend is-hidden" aria-hidden="true">
+          <span class="lg-before">Before, solid line</span>
+          <span class="lg-after">After, dashed line</span>
+        </div>
+      </div>
+
+      <aside id="stage-panel" class="stage-panel chrome" aria-hidden="true">
+        <header class="stage-panel-head">
+          <p id="stage-panel-kicker" class="stage-panel-kicker"></p>
+          <p id="stage-panel-before" class="stage-panel-before is-hidden"></p>
+          <h2 id="stage-panel-title"></h2>
+        </header>
+        <div class="stage-panel-scroll" id="stage-panel-scroll">
+          <div id="panel-body-stack" class="panel-body-stack">
+            <div id="stage-panel-body" class="stage-panel-body panel-pane is-active"></div>
+          </div>
+        </div>
+        <footer class="stage-panel-foot">
+          <button type="button" id="stage-panel-changed" class="btn-changed">What we changed</button>
+        </footer>
+        <section id="stage-panel-overlay" class="stage-panel-overlay is-hidden" aria-hidden="true">
+          <header class="stage-panel-overlay-head">
+            <h2>What we changed</h2>
+            <button type="button" id="stage-panel-overlay-close" aria-label="Close">×</button>
+          </header>
+          <div id="stage-panel-overlay-body" class="stage-panel-overlay-body"></div>
+        </section>
+      </aside>
+
+      <div id="persona-modal" class="persona-modal is-hidden" aria-hidden="true">
+        <div class="persona-modal-backdrop" id="persona-modal-backdrop"></div>
+        <div class="persona-modal-cards" id="persona-modal-cards"></div>
+      </div>
+
+      <aside id="sidebar" class="sidebar" aria-hidden="true">
+        <header class="sidebar-head">
+          <h2 id="sidebar-title">Details</h2>
+          <button type="button" id="sidebar-close" aria-label="Close">×</button>
+        </header>
+        <div id="sidebar-body" class="sidebar-body"></div>
+        <footer class="sidebar-foot"></footer>
+      </aside>
+
       <div class="chrome logo-chip">
         <img src="./assets/brand/logo.svg" alt="Taarikh pe Taarikh" />
       </div>
 
-      <main class="story-main" id="story-main">
-        <header class="story-head">
-          <h1 id="story-title" class="story-title">Cheque bounce story</h1>
-          <p id="story-lead" class="story-lead"></p>
-        </header>
-
-        <div class="stage-visual" id="stage-visual">
-          <div class="scene-row" id="scene-row">
-            <section class="story-scene" id="story-scene" aria-label="Story scene">
-              <div class="scene-sky" aria-hidden="true"></div>
-              <div class="scene-path" id="scene-path" aria-hidden="true"></div>
-              <div class="scene-floor" aria-hidden="true"></div>
-              <div class="scene-track" id="scene-track">
-                <div class="chaos-layer is-hidden" id="chaos-layer" aria-hidden="true"></div>
-                <figure class="actor actor-c" id="actor-c">
-                  <img id="actor-c-img" src="" alt="" />
-                  <figcaption id="actor-c-cap"></figcaption>
-                </figure>
-                <figure class="actor actor-a" id="actor-a">
-                  <img id="actor-a-img" src="" alt="" />
-                  <figcaption id="actor-a-cap"></figcaption>
-                </figure>
-                <div class="scene-props" id="scene-props"></div>
-              </div>
-            </section>
-            <aside class="quote-rail is-hidden" id="quote-rail" aria-label="Quotes"></aside>
-          </div>
-        </div>
-
-        <aside class="quote-below is-hidden" id="quote-below" aria-label="Quotes"></aside>
-
-        <div class="intervention-banner is-hidden" id="intervention-banner"></div>
-
-        <section class="story-charts" id="story-charts" aria-label="How stressful it feels">
-          <div class="chart-block chart-hero">
-            <h2 class="chart-label" id="chart-label-c">Complainant</h2>
-            <svg class="fr-chart" id="chart-c" viewBox="0 0 900 196" preserveAspectRatio="xMidYMid meet" role="img"></svg>
-          </div>
-          <div class="chart-block chart-hero">
-            <h2 class="chart-label" id="chart-label-a">Accused</h2>
-            <svg class="fr-chart" id="chart-a" viewBox="0 0 900 196" preserveAspectRatio="xMidYMid meet" role="img"></svg>
-          </div>
-        </section>
-
-        <section class="compare-wrap is-hidden" id="compare-wrap" aria-label="Before and after together">
-          <p class="compare-key"><span class="key-before">Before, solid line</span> <span class="key-after">After, dashed line</span></p>
-          <div class="compare-charts">
-            <div class="chart-block chart-compare">
-              <h2 class="chart-label">Complainant</h2>
-              <svg class="fr-chart" id="chart-compare-c" viewBox="0 0 900 300" preserveAspectRatio="xMidYMid meet"></svg>
-            </div>
-            <div class="chart-block chart-compare">
-              <h2 class="chart-label">Accused</h2>
-              <svg class="fr-chart" id="chart-compare-a" viewBox="0 0 900 300" preserveAspectRatio="xMidYMid meet"></svg>
-            </div>
-          </div>
-        </section>
-      </main>
-
       <footer class="chrome bottom-bar">
         <div class="bar-caption">
-          <p id="progress" class="progress">1 of 10</p>
+          <p id="progress" class="progress">1 of 11</p>
+          <p id="step-before" class="step-before is-hidden"></p>
+          <h1 id="step-title">Cheque bounce journey</h1>
         </div>
         <div class="view-toggle" role="group" aria-label="Before or after">
           <span class="view-toggle-thumb" aria-hidden="true"></span>
@@ -103,7 +103,7 @@
     <script>
       (function () {
         var v = window.JOURNEY_BUILD || "1";
-        ["data.js", "app.js"].forEach(function (f) {
+        ["data.js", "camera.js", "app.js"].forEach(function (f) {
           document.write('<script src="./' + f + "?v=" + encodeURIComponent(v) + '"><\/script>');
         });
       })();
