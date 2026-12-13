@@ -82,6 +82,8 @@
   const STRIP_LABEL_MIN_SCREEN_PX = 12;
   const STRIP_FONT_MIN_SCREEN_PX = 13;
   const STRIP_FONT_MAX_SCREEN_PX = 16;
+  const MAP_COLUMN_LABEL_SCREEN_PX = 13;
+  const MAP_COLUMN_LABEL_FOCUS_SCREEN_PX = 18;
   const STRIP_NAME_MIN_SCREEN_W_PX = 120;
   const FOCUS_NAME_FONT_SCREEN_PX = 15;
   const NEIGH_NAME_FONT_SCREEN_PX = 13;
@@ -105,6 +107,66 @@
     if (step && (step.id === "overview" || step.id === "compare")) return "overview";
     if (step && (step.id === "before-intro" || step.id === "before-journey")) return "overview";
     return "stage";
+  }
+
+  function mapColumnShortLabel(i, view) {
+    if (view === "after") {
+      const after = [
+        "Cheque",
+        "Notice pack",
+        "15 days",
+        "Mediator",
+        "Settlement",
+        "Settled",
+        "Settled",
+        "Settled",
+      ];
+      if (after[i]) return after[i];
+    }
+    return laserStripLabel(i, D.stages[i].name);
+  }
+
+  function mapColumnLabelsShowAll(step) {
+    if (!step) return false;
+    return (
+      step.id === "overview" ||
+      step.id === "compare" ||
+      step.id === "before-intro" ||
+      step.id === "before-journey"
+    );
+  }
+
+  function syncMapColumnLabels(step) {
+    if (!step) return;
+    const k = Math.max(LAYOUT_ZOOM_READY, camera.getState().k);
+    const showAll = mapColumnLabelsShowAll(step);
+    const focus = step.stage != null ? step.stage : -1;
+    world.querySelectorAll(".stage-col").forEach((col) => {
+      const i = +col.dataset.stage;
+      const slot = col.querySelector(".title-slot");
+      const name = col.querySelector(".stage-name");
+      const num = col.querySelector(".stage-num");
+      if (!name || !slot) return;
+      name.textContent = mapColumnShortLabel(i, viewMode);
+      name.style.whiteSpace = "nowrap";
+      name.style.wordWrap = "normal";
+      name.style.overflowWrap = "normal";
+      name.style.maxWidth = "none";
+      name.style.minWidth = "0";
+      name.style.width = "auto";
+      name.style.overflow = "visible";
+      name.style.textOverflow = "clip";
+      name.style.maxHeight = "none";
+      name.style.display = "inline-block";
+      const show = showAll || (focus >= 0 && i === focus);
+      slot.style.visibility = show ? "visible" : "hidden";
+      if (num) num.style.visibility = show ? "visible" : "hidden";
+      if (!show) return;
+      const screenPx = showAll ? MAP_COLUMN_LABEL_SCREEN_PX : MAP_COLUMN_LABEL_FOCUS_SCREEN_PX;
+      name.style.fontSize = `${screenPx / k}px`;
+      name.style.removeProperty("min-width");
+      name.style.removeProperty("max-width");
+    });
   }
 
   function columnStripForMode(mode) {
@@ -183,6 +245,7 @@
       if (num) num.style.top = `${L.numTop}px`;
       if (callout) callout.style.top = `${L.calloutTop}px`;
     }
+  if (layoutZoomReady()) syncMapColumnLabels(step);
   if (stripModeForStep(step) === "stage" && layoutZoomReady()) {
     syncStageStripTypography();
     syncStageNameAndIconBaseline(step, strip);
@@ -218,6 +281,7 @@
 
   function syncStageNameAndIconBaseline(step, strip) {
     if (!layoutZoomReady()) return;
+    if (step && (step.stage != null || mapColumnLabelsShowAll(step))) return;
     const k = layoutZoomK();
     syncStageStripTypography();
     const nameMinWorldW = STRIP_NAME_MIN_SCREEN_W_PX / k;
@@ -284,32 +348,14 @@
     if (!on || !layoutZoomReady()) return;
     const k = layoutZoomK();
     syncOverviewMapTypography();
-    const nameMinWorldW = STRIP_NAME_MIN_SCREEN_W_PX / k;
-    const nameMaxWorldW = Math.max(nameMinWorldW, Math.min(268, FOCUS_NAME_SCREEN_MAX_PX / k));
     const gapNameIconsW = OVERVIEW_GAP_NAME_ICONS_SCREEN / k;
     const gapCalloutNumW = GAP_CALLOUT_NUM_SCREEN_PX / k;
     const cols = [...world.querySelectorAll(".stage-col")];
-    const heights = cols.map((col) => {
-      const name = col.querySelector(".stage-name");
-      if (name) {
-        name.style.minWidth = `${nameMinWorldW}px`;
-        name.style.maxWidth = `${nameMaxWorldW}px`;
-        const lineH =
-          parseFloat(getComputedStyle(name).lineHeight) ||
-          parseFloat(getComputedStyle(name).fontSize) * 1.12;
-        name.style.maxHeight = `${lineH * FOCUS_NAME_MAX_LINES}px`;
-        name.style.overflow = "visible";
-        name.style.textOverflow = "clip";
-      }
-      return measureNameBlockHeight(name, nameMaxWorldW, FOCUS_NAME_MAX_LINES);
-    });
-    const maxH = Math.max(OVERVIEW_TITLE_SLOT_MIN, ...heights);
+    const h = Math.max(OVERVIEW_TITLE_SLOT_MIN / k, (MAP_COLUMN_LABEL_SCREEN_PX * 1.14 + 10) / k);
     const baseStrip = columnStripForMode("overview");
-    let iconsTop = baseStrip.iconsTop;
-    if (maxH > OVERVIEW_TITLE_SLOT_MIN) iconsTop += maxH - OVERVIEW_TITLE_SLOT_MIN;
+    const iconsTop = baseStrip.iconsTop;
 
-    cols.forEach((col, i) => {
-      const h = heights[i];
+    cols.forEach((col) => {
       const slot = col.querySelector(".title-slot");
       const num = col.querySelector(".stage-num");
       const icons = col.querySelector(".stage-icons");
@@ -550,7 +596,7 @@
   let tokenLayout = null;
 
   function lineTokenDotWorld(which, stageIdx, valsC, valsA) {
-    const x = STAGE_X[stageIdx] + (which === "c" ? -10 : 10);
+    const x = STAGE_X[stageIdx] + (which === "c" ? 14 : -14);
     const y =
       which === "c"
         ? valueToY(cBand, valsC[stageIdx])
@@ -610,6 +656,9 @@
   function tokenScreenBox(sx, sy, anchor) {
     const w = TOKEN_SCREEN_W;
     const h = TOKEN_SCREEN_H;
+    if (anchor === "center") {
+      return { left: sx - w / 2, top: sy - h / 2, right: sx + w / 2, bottom: sy + h / 2 };
+    }
     if (anchor === "below") {
       return { left: sx - w / 2, top: sy, right: sx + w / 2, bottom: sy + h };
     }
@@ -663,12 +712,13 @@
   function setLineTokenDom(which, sx, sy, anchor) {
     const el = document.querySelector(`#line-token-layer .line-token[data-which="${which}"]`);
     if (!el) return;
-    el.dataset.anchor = anchor;
-    const ty = anchor === "below" ? "0" : "-100%";
+    const mode = anchor || "center";
+    el.dataset.anchor = mode;
+    const ty = mode === "below" ? "0" : mode === "above" ? "-100%" : "-50%";
     el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
   }
 
-  const TOKEN_MAX_NUDGE = 48;
+  const TOKEN_MAX_NUDGE = 28;
 
   function placeOneLineToken(which, wx, wy, stageIdx) {
     const p = worldToViewport(wx, wy);
@@ -676,24 +726,16 @@
     const originSy = p.y;
     let sx = p.x;
     let sy = p.y;
-    let anchor = "above";
+    const anchor = "center";
     const safe = viewportSafeTokenBox();
-    let box = tokenScreenBox(sx, sy, anchor);
-    const blockers = collectTokenBlockers(stageIdx);
-    for (let i = 0; i < 12; i++) {
-      box = tokenScreenBox(sx, sy, anchor);
+    for (let i = 0; i < 8; i++) {
+      const box = tokenScreenBox(sx, sy, anchor);
       let dx = 0;
       let dy = 0;
-      if (box.top < safe.top) dy += Math.min(12, safe.top - box.top);
-      if (box.bottom > safe.bottom) dy -= Math.min(12, box.bottom - safe.bottom);
-      if (box.left < safe.left) dx += Math.min(14, safe.left - box.left);
-      if (box.right > safe.right) dx -= Math.min(14, box.right - safe.right);
-      for (const b of blockers) {
-        const hit = rectInflate(b, TOKEN_CLEAR);
-        if (!rectsOverlap(box, hit)) continue;
-        dy += hit.top > sy ? -Math.min(16, box.bottom - hit.top + TOKEN_CLEAR) : Math.min(16, hit.bottom - box.top + TOKEN_CLEAR);
-        dx += hit.left > sx ? -12 : 12;
-      }
+      if (box.top < safe.top) dy += safe.top - box.top;
+      if (box.bottom > safe.bottom) dy -= box.bottom - safe.bottom;
+      if (box.left < safe.left) dx += safe.left - box.left;
+      if (box.right > safe.right) dx -= box.right - safe.right;
       if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) break;
       sx += dx;
       sy += dy;
@@ -704,7 +746,6 @@
       sx = originSx + (sx - originSx) * s;
       sy = originSy + (sy - originSy) * s;
     }
-    box = tokenScreenBox(sx, sy, anchor);
     setLineTokenDom(which, sx, sy, anchor);
     return { sx, sy, anchor };
   }
@@ -733,8 +774,8 @@
     const csy = parseFloat(cEl.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
     const asx = parseFloat(aEl.style.transform.match(/translate3d\(([-0-9.]+)px/)?.[1] || "0");
     const asy = parseFloat(aEl.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
-    setLineTokenDom("c", csx - 16, csy - 10, cEl.dataset.anchor || "above");
-    setLineTokenDom("a", asx + 16, asy + 10, aEl.dataset.anchor || "below");
+    setLineTokenDom("c", csx - 18, csy, "center");
+    setLineTokenDom("a", asx + 18, asy, "center");
   }
 
   function lineTokensOnScreen() {
@@ -771,7 +812,6 @@
     placeOneLineToken("c", c.x, c.y, stageIdx);
     placeOneLineToken("a", a.x, a.y, stageIdx);
     separateLineTokens();
-    nudgeCalloutsAboveTokens(stageIdx);
   }
 
   function placeLineTokensAtVals(stageIdx, valsC, valsA, blendFrom, blendTo, t) {
@@ -907,9 +947,89 @@
     for (const ms of [50, 150, 320]) window.setTimeout(run, ms);
   }
 
+  function personaRailsFitBustMode() {
+    const rails = [...world.querySelectorAll(".persona-rail.persona-rail-bust-mode")];
+    if (!rails.length) return true;
+    const vp = viewport.getBoundingClientRect();
+    const col0 = world.querySelector('.stage-col[data-stage="0"] .title-slot');
+    const col0r = col0 && getComputedStyle(col0).visibility !== "hidden" ? col0.getBoundingClientRect() : null;
+    for (const rail of rails) {
+      const r = rail.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      if (r.left < vp.left + MAP_EDGE_FADE_PX) return false;
+      if (col0r && col0r.width > 2 && r.right > col0r.left - 10) return false;
+    }
+    for (let i = 0; i < rails.length; i++) {
+      for (let j = i + 1; j < rails.length; j++) {
+        const a = rails[i].getBoundingClientRect();
+        const b = rails[j].getBoundingClientRect();
+        if (rectsOverlap(a, b)) return false;
+      }
+    }
+    return true;
+  }
+
+  function syncPersonaRailBustMode() {
+    const tryBust =
+      app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    world.querySelectorAll(".persona-rail").forEach((rail) => {
+      rail.classList.remove("persona-rail-bust-mode");
+      const bust = rail.querySelector(".persona-bust");
+      const sketch = rail.querySelector(".persona-sketch");
+      if (bust) bust.classList.add("is-hidden");
+      if (sketch) sketch.style.removeProperty("display");
+    });
+    if (!tryBust) return;
+    world.querySelectorAll(".persona-rail").forEach((rail) => {
+      rail.classList.add("persona-rail-bust-mode");
+      const bust = rail.querySelector(".persona-bust");
+      const sketch = rail.querySelector(".persona-sketch");
+      if (bust) bust.classList.remove("is-hidden");
+      if (sketch) sketch.style.display = "none";
+    });
+    if (!personaRailsFitBustMode()) {
+      world.querySelectorAll(".persona-rail").forEach((rail) => {
+        rail.classList.remove("persona-rail-bust-mode");
+        const bust = rail.querySelector(".persona-bust");
+        const sketch = rail.querySelector(".persona-sketch");
+        if (bust) bust.classList.add("is-hidden");
+        if (sketch) sketch.style.removeProperty("display");
+      });
+    }
+  }
+
+  function syncComparePersonaRails() {
+    world.querySelectorAll(".persona-rail").forEach((rail) => {
+      if (!app.classList.contains("step-compare")) {
+        rail.style.removeProperty("left");
+        rail.style.removeProperty("flex-direction");
+        rail.style.removeProperty("max-width");
+        rail.style.removeProperty("gap");
+        const name = rail.querySelector(".lane-name");
+        if (name) {
+          name.style.removeProperty("text-align");
+          name.style.removeProperty("max-width");
+        }
+        return;
+      }
+      const railLeft = STAGE_X[0] - COL_W / 2 - 118;
+      rail.style.left = `${Math.max(6, railLeft)}px`;
+      rail.style.flexDirection = "row-reverse";
+      rail.style.gap = "8px";
+      rail.style.maxWidth = `${Math.max(160, STAGE_X[0] - COL_W / 2 - 16)}px`;
+      const name = rail.querySelector(".lane-name");
+      if (name) {
+        name.style.textAlign = "right";
+        name.style.maxWidth = "104px";
+      }
+    });
+  }
+
   function syncOverviewPersonaScale() {
     const on =
       app.classList.contains("step-overview") || app.classList.contains("step-compare");
+    syncComparePersonaRails();
+    syncPersonaRailBustMode();
     if (!on) {
       world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
         img.style.height = "";
@@ -921,9 +1041,9 @@
       return;
     }
     const k = Math.max(0.06, camera.getState().k);
-    const targetPx = 152;
+    const targetPx = app.classList.contains("step-compare") ? 168 : 152;
     const h = Math.min(880, targetPx / k);
-    const labelScreen = Math.max(14, clampScreenFontPx(16));
+    const labelScreen = app.classList.contains("step-compare") ? 15 : Math.max(15, clampScreenFontPx(18));
     const nameFs = labelScreen / k;
     world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
       img.style.height = `${h}px`;
@@ -987,7 +1107,7 @@
     world.querySelectorAll(".intervention-callout").forEach((co) => {
       co.style.fontSize = `${calloutFs}px`;
     });
-    world.querySelectorAll(".stage-name, .stage-num").forEach((el) => {
+    world.querySelectorAll(".stage-num").forEach((el) => {
       el.style.fontSize = `${stripFs}px`;
     });
     world.querySelectorAll(".sticky-note").forEach((note) => {
@@ -1400,18 +1520,7 @@
     const nameMinWorldW = STRIP_NAME_MIN_SCREEN_W_PX / k;
     world.querySelectorAll(".stage-col:not(.col-clipped)").forEach((col) => {
       const focus = col.classList.contains("stage-current");
-      const name = col.querySelector(".stage-name");
       const num = col.querySelector(".stage-num");
-      if (name && !name.classList.contains("edge-cut-hidden")) {
-        const screenFs = clampScreenFontPx(focus ? FOCUS_NAME_FONT_SCREEN_PX : NEIGH_NAME_FONT_SCREEN_PX);
-        name.style.fontSize = `${screenToWorldPx(screenFs, k)}px`;
-        const maxWorldW = Math.max(
-          nameMinWorldW,
-          Math.min(286, (focus ? FOCUS_NAME_SCREEN_MAX_PX : 220) / k)
-        );
-        name.style.minWidth = `${nameMinWorldW}px`;
-        name.style.maxWidth = `${maxWorldW}px`;
-      }
       if (num && !num.classList.contains("edge-cut-hidden")) {
         const screenFs = clampScreenFontPx(focus ? FOCUS_NUM_FONT_SCREEN_PX : NEIGH_NUM_FONT_SCREEN_PX);
         num.style.fontSize = `${screenToWorldPx(screenFs, k)}px`;
@@ -1620,6 +1729,8 @@
     syncStageStripTypography();
     syncStageMapLines();
     syncEdgeClipLabels();
+    const stepNow = D.presentation[stepIndex];
+    if (stepNow && mapColumnLabelsShowAll(stepNow)) syncMapColumnLabels(stepNow);
     if (app.classList.contains("step-stage-focus")) {
       applyStageColumnClip("clip-only");
       world.querySelectorAll(".stage-col.col-clipped .intervention-callout").forEach((c) => {
@@ -2184,7 +2295,10 @@
         </div>
         <button type="button" class="lane-persona persona-hit" data-which="${which}" aria-label="${esc(p.title)}">
           <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
-          <div class="lane-meta"><span class="lane-name">${esc(p.title)}</span></div>
+          <div class="lane-meta">
+            <img class="persona-bust is-hidden" src="${bust(`./${p.portrait || p.image}`)}" alt="" />
+            <span class="lane-name">${esc(p.title)}</span>
+          </div>
         </button>
       </div>`;
     }
@@ -2222,7 +2336,7 @@
         ${calloutHtml}
         <span class="stage-num" style="top:${L.numTop}px">${i + 1}</span>
         <div class="title-slot" style="top:${L.titleTop}px;height:${TITLE_SLOT_H}px">
-          <h3 class="stage-name">${stageTitle(st.name)}</h3>
+          <h3 class="stage-name">${esc(mapColumnShortLabel(i, "before"))}</h3>
         </div>
         <div class="stage-icons icons-row" style="top:${L.iconsTop}px;height:${ICON_SLOT_H}px">${icons}</div>
       </div>`;
@@ -2595,10 +2709,10 @@
     }
     if (step && step.id === "compare") {
       return {
-        left: 16,
-        top: band + 8,
-        right: 16,
-        bottom: 96,
+        left: 12,
+        top: band + 6,
+        right: 12,
+        bottom: 48,
       };
     }
     if (step && step.id === "overview") {
@@ -2621,7 +2735,7 @@
     switch (step.id) {
       case "overview":
       case "compare":
-        return { box: overviewMapBox, pad: 36, ms: 840, solo: false };
+        return { box: overviewMapBox, pad: 22, ms: 840, solo: false, maxK: 1.14 };
       case "personas":
         return { box: overviewMapBox, pad: 40, ms: 780, solo: false, maxK: 1.06 };
       case "before-intro":
@@ -2884,7 +2998,11 @@
       if (img) img.src = bust(`./${p.image}`);
       if (!el) return;
       const role = p.roleLabel || "";
-      el.innerHTML = `<h2 class="people-hero-name">${esc(p.title)}</h2>
+      const portrait = p.portrait || p.image;
+      el.innerHTML = `<div class="people-card-portrait-wrap" aria-hidden="true">
+          <img class="people-card-portrait" src="${bust(`./${portrait}`)}" alt="" />
+        </div>
+        <h2 class="people-hero-name">${esc(p.title)}</h2>
         ${role ? `<p class="people-hero-role">${esc(role)}</p>` : ""}
         <p class="people-hero-line">${esc(p.summary || "")}</p>`;
     };
@@ -2950,18 +3068,17 @@
 
   function settleBeforeJourneyFrame(step) {
     beforeJourneyTokenStage = 7;
-    const locked = getStageLockedKy();
-    const valsC = frustrationVals("c", "before");
-    const valsA = frustrationVals("a", "before");
-    camera.setState({
-      k: locked.k,
-      y: locked.y,
-      x: cameraXForStageFocus(7, locked.k),
-    });
+    const fit = camera.resolveBoxTarget(overviewMapBox, 22, false, { maxK: 1.02 });
+    camera.setState({ k: fit.k, y: fit.y, x: fit.x });
     syncLineTokensForStep(step, "before");
     alignPersonaPinboard(step);
+    syncMapColumnLabels(step);
     refreshLineTokenScreen();
     scheduleOverviewLayout();
+    requestAnimationFrame(() => {
+      refreshLineTokenScreen();
+      syncMapColumnLabels(step);
+    });
   }
 
   function playBeforeJourneyAnimation(step, onDone) {
@@ -3007,14 +3124,15 @@
       if (t < 1) requestAnimationFrame(tick);
       else {
         beforeJourneyTokenStage = 7;
-        const locked = getStageLockedKy();
-        const fx = cameraXForStageFocus(7, locked.k);
-        camera.setState({ k: locked.k, y: locked.y, x: fx });
+        const fit = camera.resolveBoxTarget(overviewMapBox, 22, false, { maxK: 1.02 });
+        camera.setState({ k: fit.k, y: fit.y, x: fit.x });
         placeLineTokensAtVals(7, valsC, valsA);
         alignPersonaPinboard(step);
         refreshLineTokenScreen();
+        syncMapColumnLabels(step);
         requestAnimationFrame(() => {
           refreshLineTokenScreen();
+          syncMapColumnLabels(step);
           scheduleOverviewLayout();
         });
         beforeJourneyPlaying = false;
@@ -3194,11 +3312,17 @@
   });
   camera.setInsetGetter(() => getCameraInsets());
 
+  function refreshMapColumnLabelsScreen() {
+    const step = D.presentation[stepIndex];
+    if (step) syncMapColumnLabels(step);
+  }
+
   (function hookCameraForTokens() {
     const fly = camera.flyTo.bind(camera);
     camera.flyTo = function (target, ms, tick) {
       fly(target, ms, (e) => {
         refreshLineTokenScreen();
+        refreshMapColumnLabelsScreen();
         if (tick) tick(e);
       });
     };
@@ -3206,6 +3330,7 @@
     camera.flyToBox = function (box, pad, ms, solo, tick, options) {
       flyBox(box, pad, ms, solo, (e) => {
         refreshLineTokenScreen();
+        refreshMapColumnLabelsScreen();
         if (tick) tick(e);
       }, options);
     };
@@ -3213,6 +3338,7 @@
     camera.setState = function (s) {
       setSt(s);
       refreshLineTokenScreen();
+      refreshMapColumnLabelsScreen();
     };
   })();
 
@@ -3276,7 +3402,7 @@
       const grey = viewMode === "after" && D.afterGreyStages.includes(i);
       col.classList.toggle("grey-stage", grey);
       const nameEl = col.querySelector(".stage-name");
-      if (nameEl) nameEl.innerHTML = stageTitle(stageLabel(i, viewMode));
+      if (nameEl) nameEl.textContent = mapColumnShortLabel(i, viewMode);
       const iconsEl = col.querySelector(".stage-icons");
       if (iconsEl) {
         const arts = iconsForStage(i, viewMode);
@@ -3459,11 +3585,7 @@
   }
 
   function laserNavLabel(i) {
-    if (viewMode === "after") {
-      const after = ["Cheque", "Notice pack", "15 days", "Mediator", "Settlement", "Settled", "Settled", "Settled"];
-      if (after[i]) return after[i];
-    }
-    return laserStripLabel(i, D.stages[i].name);
+    return mapColumnShortLabel(i, viewMode);
   }
 
   function syncLaserNavLabels() {
@@ -3564,6 +3686,33 @@
   function syncNavButtons() {
     document.getElementById("btn-back").disabled = navLock || stepIndex === 0;
     document.getElementById("btn-next").disabled = navLock || stepIndex === D.presentation.length - 1;
+    const restartBtn = document.getElementById("btn-restart");
+    if (restartBtn) {
+      restartBtn.disabled = navLock || (stepIndex === 0 && viewMode === "before");
+    }
+  }
+
+  function isTypingInField() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return false;
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    return !!el.isContentEditable;
+  }
+
+  function restartTour() {
+    if (navLock) return;
+    if (stepIndex === 0 && viewMode === "before") return;
+    if (viewMode !== "before") {
+      if (stepIndex === 0 && !prefersReducedMotion()) {
+        setView("before", true);
+        return;
+      }
+      viewMode = "before";
+      setViewToggleUi("before");
+      applyContent();
+    }
+    goStep(0, true);
   }
 
   function goStep(i, userNav) {
@@ -3687,6 +3836,41 @@
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
+  function runMapLabelOverlapCheck() {
+    const vp = viewport.getBoundingClientRect();
+    const mapR = document.querySelector(".map-shift")?.getBoundingClientRect();
+    const safeL = (mapR?.left ?? vp.left) + MAP_EDGE_FADE_PX + 4;
+    const safeR = (mapR?.right ?? vp.right) - MAP_EDGE_FADE_PX - 4;
+    const safeT = vp.top + 6;
+    const safeB = vp.bottom - 6;
+    const names = [...world.querySelectorAll(".stage-name")].filter((el) => {
+      if (getComputedStyle(el).visibility === "hidden") return false;
+      const slot = el.closest(".title-slot");
+      if (slot && getComputedStyle(slot).visibility === "hidden") return false;
+      const col = el.closest(".stage-col");
+      if (col?.classList.contains("dim") || col?.classList.contains("col-clipped")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    });
+    const issues = [];
+    for (const el of names) {
+      const r = el.getBoundingClientRect();
+      if (r.left < safeL - 0.5 || r.right > safeR + 0.5 || r.top < safeT - 0.5 || r.bottom > safeB + 0.5) {
+        issues.push(`map-label-clip:${(el.textContent || "").trim()}`);
+      }
+    }
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) {
+        const a = names[i].getBoundingClientRect();
+        const b = names[j].getBoundingClientRect();
+        if (rectsOverlap(a, b)) {
+          issues.push(`map-label-overlap:${names[i].textContent}x${names[j].textContent}`);
+        }
+      }
+    }
+    return issues;
+  }
+
   function runLayoutQA(step) {
     const qaOn =
       new URLSearchParams(location.search).get("qa") === "1" || window.__JOURNEY_QA__;
@@ -3730,12 +3914,19 @@
         }
       }
     }
+    const mapLabelIssues = runMapLabelOverlapCheck();
+    mapLabelIssues.forEach((m) => issues.push(m));
     if (issues.length) {
       const msg = `Journey layout QA (${step.id}): ${issues.slice(0, 8).join("; ")}`;
       if (qaOn) console.error(msg);
       else console.warn(msg);
     } else if (qaOn) {
       console.info(`Journey layout QA ok: ${step.id}`);
+    }
+    if (mapLabelIssues.length && qaOn) {
+      console.error(`Map column labels (${step.id}): ${mapLabelIssues.join("; ")}`);
+    } else if (!mapLabelIssues.length && qaOn) {
+      console.info(`Map column labels ok: ${step.id}`);
     }
   }
 
@@ -3744,6 +3935,7 @@
   document.getElementById("sidebar-close").addEventListener("click", closeSidebar);
   document.getElementById("btn-back").addEventListener("click", () => goStep(stepIndex - 1, true));
   document.getElementById("btn-next").addEventListener("click", () => goStep(stepIndex + 1, true));
+  document.getElementById("btn-restart").addEventListener("click", () => restartTour());
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (personaModalOpen) {
@@ -3765,7 +3957,13 @@
         return;
       }
     }
+    if (isTypingInField()) return;
     if (navLock) return;
+    if (e.key === "Home" || e.key === "r" || e.key === "R") {
+      e.preventDefault();
+      restartTour();
+      return;
+    }
     if (e.key === "t" || e.key === "T") {
       e.preventDefault();
       setView(viewMode === "before" ? "after" : "before", true);
