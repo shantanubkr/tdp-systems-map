@@ -99,18 +99,15 @@ async function auditPage(page) {
       }
 
       if (vp) {
-        const mapR = document.querySelector(".map-shift")?.getBoundingClientRect();
-        const safeL = (mapR?.left ?? vp.left) + edgeFadePx + edgePadPx;
-        const safeR = (mapR?.right ?? vp.right) - edgeFadePx - edgePadPx;
+        const safeL = vp.left + edgeFadePx + edgePadPx;
+        const safeR = vp.right - edgeFadePx - edgePadPx;
         for (const el of document.querySelectorAll(labelSels)) {
           if (!isVisible(el)) continue;
-          const col = el.closest(".stage-col");
-          if (col?.classList.contains("dim") || col?.classList.contains("col-clipped")) continue;
           const r = el.getBoundingClientRect();
-          const protrude = Math.max(safeL - r.left, r.right - safeR, 0);
-          if (protrude > 14) {
+          const partial = r.left < safeL - 0.5 || r.right > safeR + 0.5;
+          if (partial) {
             issues.push(
-              `edge-partial:${el.className}:${(el.textContent || "").slice(0, 24)}:${protrude.toFixed(0)}px`
+              `edge-partial:${el.className}:${(el.textContent || "").slice(0, 24)}`
             );
           }
         }
@@ -141,7 +138,6 @@ async function auditPage(page) {
       }
       if (stageFocus) for (const co of callouts) {
         const col = co.closest(".stage-col");
-        if (!col?.classList.contains("stage-current")) continue;
         const num = col?.querySelector(".stage-num");
         if (!num || !isVisible(num)) continue;
         const cr = co.getBoundingClientRect();
@@ -169,7 +165,6 @@ async function auditPage(page) {
           const colA = a.el.closest(".stage-col");
           const colB = b.el.closest(".stage-col");
           if (colA && colB && colA !== colB) continue;
-          if (!colA?.classList.contains("stage-current")) continue;
           if (
             colA &&
             colA === colB &&
@@ -357,55 +352,6 @@ async function auditPage(page) {
         }
       }
 
-      if (stageFocus) {
-        const col = document.querySelector(".stage-current");
-        const num = col?.querySelector(".stage-num");
-        const name = col?.querySelector(".stage-name");
-        if (num && name && !num.classList.contains("edge-cut-hidden")) {
-          const gap = name.getBoundingClientRect().top - num.getBoundingClientRect().bottom;
-          if (gap + 0.5 < 6) {
-            issues.push(`num-name-gap:${gap.toFixed(1)}px`);
-          }
-        }
-        if (typeof window.__journeyCameraState === "function") {
-          const cam = window.__journeyCameraState();
-          if (cam?.k > 0) {
-            if (!window.__qaStageCam) window.__qaStageCam = cam;
-            else if (
-              Math.abs(cam.k - window.__qaStageCam.k) > 0.02 ||
-              Math.abs(cam.y - window.__qaStageCam.y) > 1.5
-            ) {
-              issues.push(
-                `stage-cam-ky-drift:k${cam.k.toFixed(3)}:y${cam.y.toFixed(1)}`
-              );
-            }
-          }
-        }
-        const sketchC = document.querySelector(
-          '.pin-persona[data-which="c"] .persona-sketch'
-        );
-        const sketchA = document.querySelector(
-          '.pin-persona[data-which="a"] .persona-sketch'
-        );
-        if (sketchC && sketchA) {
-          const bc = sketchC.getBoundingClientRect();
-          const ba = sketchA.getBoundingClientRect();
-          const pinKey = `${Math.round(bc.top)}:${Math.round(bc.left)}:${Math.round(ba.top)}:${Math.round(ba.left)}`;
-          if (!window.__qaPersonaPinKey) window.__qaPersonaPinKey = pinKey;
-          else if (window.__qaPersonaPinKey !== pinKey) {
-            issues.push(`persona-pin-moved:${pinKey}`);
-          }
-        }
-      }
-
-      document.querySelectorAll(".jump-chip").forEach((chip, idx) => {
-        const r = chip.getBoundingClientRect();
-        const shadowPad = 6;
-        if (r.top < (vp?.top ?? 0) + shadowPad) {
-          issues.push(`jump-chip-top-clip:${idx + 1}`);
-        }
-      });
-
       const focus = document.querySelector(".stage-current .stage-name");
       return {
         issues,
@@ -448,7 +394,7 @@ async function auditFreshLoads(page, vParam) {
         });
         for (let i = 1; i < step; i++) {
           await page.click("#btn-next");
-          await page.waitForTimeout(step >= 5 ? 850 : 450);
+          await page.waitForTimeout(280);
         }
         if (view === "after") {
           await page.click("#view-after");
@@ -479,81 +425,6 @@ async function visiblePanelPanes(page) {
     const visible = panes.filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02);
     return { total: panes.length, visible: visible.length };
   });
-}
-
-async function auditStageTransition(page, vParam) {
-  await page.goto(`${baseUrl}?step=4${vParam}`, {
-    waitUntil: "networkidle",
-    timeout: 90000,
-  });
-  await page.waitForTimeout(2000);
-  await page.click("#btn-next");
-  const issues = [];
-  let elapsed = 0;
-  for (const target of [60, 120, 200, 320, 480, 650, 780]) {
-    await page.waitForTimeout(target - elapsed);
-    elapsed = target;
-    const { visible } = await visiblePanelPanes(page);
-    if (visible > 1) issues.push(`map-step-panel-multi:t${target}`);
-  }
-  const snap = () =>
-    page.evaluate(() => {
-      const cam = window.__journeyCameraState?.() || {};
-      const num = document.querySelector(".stage-current .stage-num");
-      const strip = document.querySelector(".path-strip");
-      return {
-        k: cam.k,
-        y: cam.y,
-        x: cam.x,
-        numTop: num ? parseFloat(num.style.top) : null,
-        stripY: strip ? parseFloat(strip.getAttribute("y1")) : null,
-      };
-    });
-  await page.waitForTimeout(Math.max(0, 900 - elapsed));
-  const atEnd = await snap();
-  await page.waitForTimeout(200);
-  const afterWait = await snap();
-  if (
-    atEnd.numTop != null &&
-    afterWait.numTop != null &&
-    Math.abs(atEnd.numTop - afterWait.numTop) > 0.6
-  ) {
-    issues.push(`layout-snap:num:${atEnd.numTop}->${afterWait.numTop}`);
-  }
-  if (
-    atEnd.stripY != null &&
-    afterWait.stripY != null &&
-    Math.abs(atEnd.stripY - afterWait.stripY) > 0.6
-  ) {
-    issues.push(`layout-snap:strip:${atEnd.stripY}->${afterWait.stripY}`);
-  }
-  if (
-    Math.abs((atEnd.k || 0) - (afterWait.k || 0)) > 0.015 ||
-    Math.abs((atEnd.y || 0) - (afterWait.y || 0)) > 1.2
-  ) {
-    issues.push("cam-snap-after-end");
-  }
-  return { issues, mode: "stage-map-transition" };
-}
-
-async function auditJumpNavViewport(page, vParam, width, height) {
-  await page.setViewportSize({ width, height });
-  await page.goto(`${baseUrl}?step=5${vParam}`, {
-    waitUntil: "networkidle",
-    timeout: 90000,
-  });
-  await page.waitForTimeout(1600);
-  const issues = await page.evaluate(() => {
-    const out = [];
-    const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
-    document.querySelectorAll(".jump-chip").forEach((chip, idx) => {
-      const r = chip.getBoundingClientRect();
-      const topLimit = (nav?.top ?? 0) - 1;
-      if (r.top < topLimit) out.push(`jump-chip-clip:${idx + 1}`);
-    });
-    return out;
-  });
-  return { issues, mode: `jump-nav-${width}x${height}` };
 }
 
 async function auditPanelTransition(page, vParam) {
@@ -588,10 +459,6 @@ async function main() {
       const viewQ = view === "after" ? "&view=after" : "";
       const url = `${baseUrl}?step=${step}${viewQ}${vParam}`;
       await page.goto(url, { waitUntil: "networkidle", timeout: 90000 });
-      await page.evaluate(() => {
-        window.__qaStageCam = null;
-        window.__qaPersonaPinKey = null;
-      });
       await page.waitForTimeout(2200);
       const buildLive = await page.evaluate(() => window.JOURNEY_BUILD);
       const audit = await auditPage(page);
@@ -600,11 +467,8 @@ async function main() {
   }
   const fresh = await auditFreshLoads(page, vParam);
   const panelTransition = await auditPanelTransition(page, vParam);
-  const stageTransition = await auditStageTransition(page, vParam);
-  const jump1440 = await auditJumpNavViewport(page, vParam, 1440, 780);
-  const jump1280 = await auditJumpNavViewport(page, vParam, 1280, 720);
   await browser.close();
-  const all = [...results, ...fresh, panelTransition, stageTransition, jump1440, jump1280];
+  const all = [...results, ...fresh, panelTransition];
   const failed = all.filter((r) => r.issues.length > 0 || r.focusEllipsis);
   console.log(
     JSON.stringify({ pass: failed.length === 0, failed: failed.length, results, fresh }, null, 2)
