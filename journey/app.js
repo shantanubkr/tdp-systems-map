@@ -571,11 +571,16 @@
     return { x: st.x + wx * st.k, y: st.y + wy * st.k };
   }
 
+  function mapTitleBandHeight() {
+    const band = document.getElementById("slide-chrome");
+    if (!band || band.classList.contains("is-hidden")) return 0;
+    return band.offsetHeight || 0;
+  }
+
   function viewportSafeTokenBox() {
     const vr = viewport.getBoundingClientRect();
-    const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
     const bar = document.querySelector(".bottom-bar")?.getBoundingClientRect();
-    const top = (nav ? nav.bottom : vr.top + 64) - vr.top + TOKEN_CLEAR;
+    const top = mapTitleBandHeight() + TOKEN_CLEAR;
     const bottom = (bar ? bar.top : vr.bottom - 54) - vr.top - TOKEN_CLEAR;
     let left = MAP_EDGE_FADE_PX + TOKEN_CLEAR;
     let right = vr.width - MAP_EDGE_FADE_PX - TOKEN_CLEAR;
@@ -643,54 +648,43 @@
     el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
   }
 
+  const TOKEN_MAX_NUDGE = 36;
+
   function placeOneLineToken(which, wx, wy, stageIdx) {
     const p = worldToViewport(wx, wy);
+    const originSx = p.x;
+    const originSy = p.y;
     let sx = p.x;
     let sy = p.y;
-    let anchor = which === "a" ? "below" : "above";
+    let anchor = "above";
     const safe = viewportSafeTokenBox();
     let box = tokenScreenBox(sx, sy, anchor);
-    if (which === "c" && box.top < safe.top + 2) anchor = "below";
     const blockers = collectTokenBlockers(stageIdx);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 12; i++) {
       box = tokenScreenBox(sx, sy, anchor);
       let dx = 0;
       let dy = 0;
-      if (box.top < safe.top) {
-        if (which === "c" && anchor === "above") {
-          anchor = "below";
-          box = tokenScreenBox(sx, sy, anchor);
-        }
-        dy += safe.top - box.top;
-      }
-      if (box.bottom > safe.bottom) dy -= box.bottom - safe.bottom;
-      if (box.left < safe.left) dx += safe.left - box.left;
-      if (box.right > safe.right) dx -= box.right - safe.right;
+      if (box.top < safe.top) dy += Math.min(12, safe.top - box.top);
+      if (box.bottom > safe.bottom) dy -= Math.min(12, box.bottom - safe.bottom);
+      if (box.left < safe.left) dx += Math.min(14, safe.left - box.left);
+      if (box.right > safe.right) dx -= Math.min(14, box.right - safe.right);
       for (const b of blockers) {
         const hit = rectInflate(b, TOKEN_CLEAR);
         if (!rectsOverlap(box, hit)) continue;
-        if (which === "c") {
-          if (anchor === "above") {
-            anchor = "below";
-            box = tokenScreenBox(sx, sy, anchor);
-            if (rectsOverlap(box, hit)) dy += Math.min(36, box.bottom - hit.top + TOKEN_CLEAR);
-          } else {
-            dy += Math.min(32, box.bottom - hit.top + TOKEN_CLEAR);
-          }
-          dx += hit.left > sx ? -14 : 14;
-        } else {
-          dy += Math.min(32, hit.top - box.bottom - TOKEN_CLEAR);
-          if (dy < 0) dy = Math.min(32, hit.bottom - box.top + TOKEN_CLEAR);
-          dx += hit.left > sx ? -14 : 14;
-        }
+        dy += hit.top > sy ? -Math.min(16, box.bottom - hit.top + TOKEN_CLEAR) : Math.min(16, hit.bottom - box.top + TOKEN_CLEAR);
+        dx += hit.left > sx ? -12 : 12;
       }
       if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) break;
       sx += dx;
       sy += dy;
     }
+    const dist = Math.hypot(sx - originSx, sy - originSy);
+    if (dist > TOKEN_MAX_NUDGE) {
+      const s = TOKEN_MAX_NUDGE / dist;
+      sx = originSx + (sx - originSx) * s;
+      sy = originSy + (sy - originSy) * s;
+    }
     box = tokenScreenBox(sx, sy, anchor);
-    if (box.top < safe.top) sy += safe.top - box.top + 1;
-    if (box.bottom > safe.bottom) sy -= box.bottom - safe.bottom + 1;
     setLineTokenDom(which, sx, sy, anchor);
     return { sx, sy, anchor };
   }
@@ -723,8 +717,13 @@
     setLineTokenDom("a", asx + 16, asy + 10, aEl.dataset.anchor || "below");
   }
 
+  function lineTokensOnScreen() {
+    const step = D.presentation[stepIndex];
+    return app.classList.contains("step-stage-focus") || (step && step.id === "before-journey");
+  }
+
   function refreshLineTokenScreen() {
-    if (!tokenLayout || !app.classList.contains("step-stage-focus")) return;
+    if (!tokenLayout || !lineTokensOnScreen()) return;
     const { stageIdx, valsC, valsA, c, a } = tokenLayout;
     placeOneLineToken("c", c.x, c.y, stageIdx);
     placeOneLineToken("a", a.x, a.y, stageIdx);
@@ -794,7 +793,7 @@
 
   function alignPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
-    if (board && !board.classList.contains("is-hidden") && step.stage != null) {
+    if (board && !board.classList.contains("is-hidden") && (step.stage != null || step.id === "before-journey")) {
       const vpr = viewport.getBoundingClientRect();
       const br = board.getBoundingClientRect();
       ["c", "a"].forEach((w) => {
@@ -1741,7 +1740,7 @@
   function syncPersonaPinboard(step) {
     const board = document.getElementById("persona-pinboard");
     if (!board) return;
-    const on = step.stage != null;
+    const on = step.stage != null || step.id === "before-journey";
     board.classList.toggle("is-hidden", !on);
     board.setAttribute("aria-hidden", on ? "false" : "true");
     if (!on) return;
@@ -1925,11 +1924,14 @@
   function gaugeMarkup(v, prominent) {
     const col = frColor(v);
     const read = frLevelLabel(v);
-    return `<div class="fr-gauge${prominent ? " fr-gauge-prominent" : ""}" aria-hidden="true">
+    const prom = prominent ? " fr-gauge-prominent" : "";
+    return `<div class="fr-gauge${prom}" aria-hidden="true">
       <span class="fg-label fg-top">High</span>
-      <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${col}"></span></div>
+      <div class="fg-gauge-row">
+        <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${col}"></span></div>
+        <span class="fg-level-readout" style="color:${col};top:${(1 - v) * 100}%">${read}</span>
+      </div>
       <span class="fg-label fg-bottom">Low</span>
-      <span class="fg-level-readout" style="color:${col}">${read}</span>
     </div>`;
   }
 
@@ -2281,12 +2283,15 @@
 
   function applyGaugeMarker(marker, v) {
     if (!marker) return;
-    marker.style.top = `${(1 - v) * 100}%`;
+    const topPct = (1 - v) * 100;
+    marker.style.top = `${topPct}%`;
     marker.style.background = frColor(v);
-    const read = marker.closest(".fr-gauge")?.querySelector(".fg-level-readout");
+    const gauge = marker.closest(".fr-gauge");
+    const read = gauge?.querySelector(".fg-level-readout");
     if (read) {
       read.textContent = frLevelLabel(v);
       read.style.color = frColor(v);
+      read.style.top = `${topPct}%`;
     }
   }
 
@@ -2504,13 +2509,18 @@
     }
   }
 
+  function slideBandInsetTop() {
+    return mapTitleBandHeight() + 12;
+  }
+
   function getCameraInsets() {
     const step = D.presentation[stepIndex];
-    const stageFocus = step && step.stage != null;
+    const stageFocus = step && (step.stage != null || step.id === "before-journey");
+    const band = slideBandInsetTop();
     if (stageFocus) {
       return {
         left: PERSONA_CONTENT_GAP_PX,
-        top: 82,
+        top: band + 8,
         right: MAP_EDGE_FADE_PX,
         bottom: 58,
       };
@@ -2518,7 +2528,7 @@
     if (step && step.id === "compare") {
       return {
         left: 16,
-        top: 78,
+        top: band + 8,
         right: 16,
         bottom: 96,
       };
@@ -2526,14 +2536,14 @@
     if (step && step.id === "overview") {
       return {
         left: 16,
-        top: 78,
+        top: band + 8,
         right: sidebarOpen ? 380 + 16 : 16,
         bottom: 88,
       };
     }
     return {
       left: 16,
-      top: 72,
+      top: band + 6,
       right: sidebarOpen ? 380 + 16 : 16,
       bottom: 58,
     };
@@ -2800,16 +2810,18 @@
   function syncBottomBarTitle(_step) {}
 
   function syncPeopleSlide() {
-    const fill = (id, p) => {
-      const el = document.getElementById(id);
+    const fill = (imgId, heroId, p) => {
+      const img = document.getElementById(imgId);
+      const el = document.getElementById(heroId);
+      if (img) img.src = bust(`./${p.image}`);
       if (!el) return;
       const role = p.roleLabel || "";
       el.innerHTML = `<h2 class="people-hero-name">${esc(p.title)}</h2>
         ${role ? `<p class="people-hero-role">${esc(role)}</p>` : ""}
         <p class="people-hero-line">${esc(p.summary || "")}</p>`;
     };
-    fill("people-hero-c", D.complainant);
-    fill("people-hero-a", D.accused);
+    fill("people-img-c", "people-hero-c", D.complainant);
+    fill("people-img-a", "people-hero-a", D.accused);
   }
 
   function syncSlideChrome(step) {
@@ -2818,19 +2830,36 @@
     const chrome = document.getElementById("slide-chrome");
     const people = document.getElementById("people-slide");
     const onPeople = step.id === "personas";
+    const showBand = !onPeople;
+    app.classList.toggle("map-title-band-on", showBand);
     if (people) {
       people.classList.toggle("is-hidden", !onPeople);
       people.setAttribute("aria-hidden", onPeople ? "false" : "true");
     }
-    if (chrome) chrome.classList.toggle("is-hidden", onPeople);
-    if (!onPeople && heading) {
+    if (chrome) {
+      chrome.classList.toggle("is-hidden", !showBand);
+      chrome.setAttribute("aria-hidden", showBand ? "false" : "true");
+    }
+    if (showBand && heading) {
       heading.textContent = step.heading || step.title || "";
       if (lead) {
-        lead.textContent = step.lead || "";
-        lead.classList.toggle("is-hidden", !step.lead);
+        const showLead = !!step.lead && step.id !== "compare";
+        lead.textContent = showLead ? step.lead : "";
+        lead.classList.toggle("is-hidden", !showLead);
       }
     }
     if (onPeople) syncPeopleSlide();
+    requestAnimationFrame(() => {
+      const h = mapTitleBandHeight();
+      document.documentElement.style.setProperty("--map-title-band-h", `${h}px`);
+    });
+  }
+
+  function cameraXForStagePan(stageIdx, k) {
+    const vpr = viewport.getBoundingClientRect();
+    const bias = 0.4;
+    const cx = vpr.width * bias;
+    return cx - STAGE_X[stageIdx] * k;
   }
 
   function updateBeforeJourneyStickies(stageIdx) {
@@ -2854,15 +2883,19 @@
     beforeJourneyPlaying = true;
     navLock = true;
     syncNavButtons();
-    const totalMs = 5600;
+    const totalMs = 6200;
     const t0 = performance.now();
-    const locked = getStageLockedKy();
+    const panTarget = camera.resolveBoxTarget(overviewMapBox, 24, false, { maxK: 1.12 });
+    const k = panTarget.k;
+    const y = panTarget.y;
     const valsC = frustrationVals("c", "before");
     const valsA = frustrationVals("a", "before");
-    const fromX = cameraXForStageFocus(0, locked.k);
-    const toX = cameraXForStageFocus(7, locked.k);
+    const fromX = cameraXForStagePan(0, k);
+    const toX = cameraXForStagePan(7, k);
     beforeJourneyTokenStage = 0;
-    camera.setState({ k: locked.k, y: locked.y, x: fromX });
+    camera.setState({ k, y, x: fromX });
+    syncPersonaPinboard(step);
+    alignPersonaPinboard(step);
     syncLineTokensForStep(step, "before");
     const tick = (now) => {
       const t = Math.min(1, (now - t0) / totalMs);
@@ -2871,7 +2904,8 @@
       const localT = Math.min(1, stageF - si);
       beforeJourneyTokenStage = si;
       const x = fromX + (toX - fromX) * t;
-      camera.setState({ k: locked.k, y: locked.y, x });
+      camera.setState({ k, y, x });
+      alignPersonaPinboard(step);
       if (si < 7) placeLineTokensAtVals(si, valsC, valsA, si, si + 1, localT);
       else placeLineTokensAtVals(7, valsC, valsA);
       syncPersonaGauges(step);
@@ -2879,6 +2913,11 @@
       refreshLineTokenScreen();
       if (t < 1) requestAnimationFrame(tick);
       else {
+        beforeJourneyTokenStage = 7;
+        camera.setState({ k, y, x: toX });
+        placeLineTokensAtVals(7, valsC, valsA);
+        alignPersonaPinboard(step);
+        refreshLineTokenScreen();
         beforeJourneyPlaying = false;
         navLock = false;
         syncNavButtons();
@@ -3102,6 +3141,7 @@
       renderMapGraphics(v, true, frustrationStageForStep(step));
       refreshStagePanelContent(step, false);
       syncPersonaGauges(step);
+      syncLaserNavLabels();
       syncBottomBarTitle(step);
       if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
       return;
@@ -3117,6 +3157,7 @@
       syncPersonaPinboard(step);
       alignPersonaPinboard(step);
       syncLineTokensForStep(step, v);
+      syncLaserNavLabels();
       syncBottomBarTitle(step);
       if (step.stage != null && stagePanelMode === "stage") syncPanelHead(step.stage);
       if (step.stage != null) {
@@ -3156,7 +3197,7 @@
       step.id === "before-intro" ||
       step.id === "before-journey";
     const focus = step.stage != null ? step.stage : -1;
-    const detailOn = focus >= 0;
+    const detailOn = focus >= 0 || step.id === "before-journey";
     const wasStagePanel = app.classList.contains("stage-panel-open");
 
     app.classList.toggle("step-overview", step.id === "overview");
@@ -3170,18 +3211,20 @@
 
     const colorKey = document.getElementById("fr-color-key");
     if (colorKey) {
-      const showKey = step.id === "overview" || step.id === "compare";
+      const showKey = step.id === "overview";
       colorKey.classList.toggle("is-hidden", !showKey);
       colorKey.setAttribute("aria-hidden", showKey ? "false" : "true");
     }
 
     world.querySelectorAll(".stage-col").forEach((col) => {
       const stageIdx = +col.dataset.stage;
+      const wideFocus = step.id === "before-journey" || step.id === "before-intro";
       const inWindow =
+        wideFocus ||
         !detailOn ||
         (stageIdx >= Math.max(0, focus - 2) && stageIdx <= Math.min(STAGE_N - 1, focus + 2));
-      col.classList.toggle("dim", detailOn && !inWindow);
-      col.classList.toggle("stage-current", stageIdx === focus);
+      col.classList.toggle("dim", detailOn && !wideFocus && !inWindow);
+      col.classList.toggle("stage-current", focus >= 0 && stageIdx === focus);
     });
 
     world.querySelectorAll(".persona-allies").forEach((el) => {
@@ -3238,6 +3281,7 @@
 
     closePersonaModal();
 
+    syncLaserNavLabels();
     syncJumpNavActive(stepIndex, step);
     syncLineTokensForStep(step, viewMode);
   }
@@ -3314,6 +3358,22 @@
     return short[i] || fullName;
   }
 
+  function laserNavLabel(i) {
+    if (viewMode === "after") {
+      const after = ["Cheque", "Notice pack", "15 days", "Mediator", "Settlement", "Settled", "Settled", "Settled"];
+      if (after[i]) return after[i];
+    }
+    return laserStripLabel(i, D.stages[i].name);
+  }
+
+  function syncLaserNavLabels() {
+    document.querySelectorAll(".laser-step").forEach((btn) => {
+      const i = +btn.dataset.stage;
+      const nameEl = btn.querySelector(".laser-name");
+      if (nameEl) nameEl.textContent = laserNavLabel(i);
+    });
+  }
+
   function syncJumpNavActive(stepIdx, step) {
     document.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.classList.toggle("on", +btn.dataset.index === stepIdx);
@@ -3350,6 +3410,7 @@
     nav.querySelectorAll(".laser-step").forEach((btn) => {
       btn.addEventListener("click", () => goStep(presentationIndexForLaser(+btn.dataset.stage), true));
     });
+    syncLaserNavLabels();
   }
 
   function wireMap() {

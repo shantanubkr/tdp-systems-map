@@ -944,14 +944,14 @@ window.JOURNEY_DATA = {
     {
       "id": "before-intro",
       "title": "Before",
-      "heading": "Before: 8 steps, years of dates",
+      "heading": "Before: years of dates",
       "lead": "The old path stacks delay on delay.",
       "preferView": "before"
     },
     {
       "id": "before-journey",
       "title": "Before",
-      "heading": "Before: 8 steps, years of dates",
+      "heading": "Before: years of dates",
       "lead": "Watch the stress build across every stage.",
       "preferView": "before",
       "animateBeforeJourney": true
