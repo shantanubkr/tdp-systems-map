@@ -58,8 +58,8 @@
   const STAGE_PIN_FRAC_C = 0.26;
   const STAGE_PIN_FRAC_A = 0.72;
   const MIN_NUM_NAME_GAP_SCREEN_PX = 6;
-  let stageFixedCamCache = null;
-  let stageRefFocusScreenX = null;
+  const STAGE_LOCK_REF = 2;
+  let stageLockedKyCache = null;
 
   function interventionForStage(i) {
     return INTERVENTIONS.find((inv) => inv.stage === i);
@@ -451,90 +451,30 @@
     camera.setState({ k: st.k, x: st.x, y });
   }
 
-  function invalidateStageFixedCamera() {
-    stageFixedCamCache = null;
-    stageRefFocusScreenX = null;
+  function invalidateStageLockedKy() {
+    stageLockedKyCache = null;
   }
 
-  function refFocusScreenX(k) {
-    if (stageRefFocusScreenX != null) return stageRefFocusScreenX;
+  function getStageLockedKy() {
+    if (stageLockedKyCache) return stageLockedKyCache;
+    const refStage = STAGE_LOCK_REF;
     const ins = getCameraInsets();
-    const { vw } = camera.view();
-    const vpr = viewport.getBoundingClientRect();
-    stageRefFocusScreenX = vpr.left + ins.left + vw * STAGE_FOCUS_BIAS;
-    return stageRefFocusScreenX;
-  }
-
-  function stageFixedCameraY(k) {
-    const vpr = viewport.getBoundingClientRect();
-    const stripWorldY = iconsSlotTop + ICON_SLOT_H / 2;
-    const personaMidRel = vpr.height * ((STAGE_PIN_FRAC_C + STAGE_PIN_FRAC_A) / 2);
-    return personaMidRel - stripWorldY * k;
-  }
-
-  function personaStripMidScreenY() {
-    const pinC = document.querySelector('.pin-persona[data-which="c"] .persona-sketch');
-    const pinA = document.querySelector('.pin-persona[data-which="a"] .persona-sketch');
-    if (!pinC || !pinA) return null;
-    const cr = pinC.getBoundingClientRect();
-    const ar = pinA.getBoundingClientRect();
-    return (cr.top + cr.bottom + ar.top + ar.bottom) / 4;
-  }
-
-  function pathStripMidScreenY() {
-    const strip = world.querySelector(".path-strip");
-    if (!strip) return null;
-    const sr = strip.getBoundingClientRect();
-    return (sr.top + sr.bottom) / 2;
-  }
-
-  function refineStageStripVertical() {
-    if (!app.classList.contains("step-stage-focus")) return;
-    const target = personaStripMidScreenY();
-    const current = pathStripMidScreenY();
-    if (target == null || current == null) return;
-    const delta = target - current;
-    if (Math.abs(delta) < 1.5) return;
-    const st = camera.getState();
-    camera.setState({ ...st, y: st.y + delta });
-  }
-
-  function stageCameraX(focus, k) {
-    const vpr = viewport.getBoundingClientRect();
-    let x = refFocusScreenX(k) - STAGE_X[focus] * k;
-    const minMapLeft = personaRailScreenRight() + PERSONA_CONTENT_GAP_PX;
-    const colLeftScreen = vpr.left + x + (STAGE_X[focus] - COL_W / 2) * k;
-    if (colLeftScreen < minMapLeft - 2) {
-      x += minMapLeft - colLeftScreen;
-    }
-    const ins = getCameraInsets();
-    const safeR = vpr.right - ins.right - MAP_EDGE_FADE_PX - 20;
-    const colRightScreen = vpr.left + x + (STAGE_X[focus] + COL_W / 2) * k;
-    if (colRightScreen > safeR + 2) {
-      x -= colRightScreen - safeR;
-    }
-    return x;
-  }
-
-  function getStageFixedCamera() {
-    if (stageFixedCamCache) return stageFixedCamCache;
-    const ins = getCameraInsets();
-    const ref = 3;
-    const box = stageViewBox(ref, ins);
+    const box = stageViewBox(refStage, ins);
     const resolved = camera.resolveBoxTarget(box, 16, false, {
       maxK: 2.05,
-      focusX: STAGE_X[ref],
+      focusX: STAGE_X[refStage],
       focusBias: STAGE_FOCUS_BIAS,
     });
     const k = resolved.k;
-    const y = stageFixedCameraY(k);
-    stageFixedCamCache = { k, y };
-    return stageFixedCamCache;
+    const x = resolved.x;
+    const y = stageCameraY(refStage, "before", k, x);
+    stageLockedKyCache = { k, y };
+    return stageLockedKyCache;
   }
 
-  function stageCameraTarget(step) {
-    const fixed = getStageFixedCamera();
-    return { k: fixed.k, y: fixed.y, x: stageCameraX(step.stage, fixed.k) };
+  function cameraXForStageFocus(stageIdx, k) {
+    const v = camera.view();
+    return v.L + v.vw * STAGE_FOCUS_BIAS - STAGE_X[stageIdx] * k;
   }
 
   function cameraTargetForStep(step) {
@@ -542,18 +482,19 @@
     let box = shot.box;
     if (step.stage != null) box = stageViewBox(step.stage, getCameraInsets());
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
-    const target = camera.resolveBoxTarget(box, pad, shot.solo, {
+    if (step.stage != null) {
+      const locked = getStageLockedKy();
+      return {
+        k: locked.k,
+        y: locked.y,
+        x: cameraXForStageFocus(step.stage, locked.k),
+      };
+    }
+    return camera.resolveBoxTarget(box, pad, shot.solo, {
       maxK: shot.maxK,
       focusX: shot.focusX != null ? shot.focusX : undefined,
       focusBias: shot.focusBias,
     });
-    if (step.stage != null) {
-      const fixed = getStageFixedCamera();
-      target.k = fixed.k;
-      target.y = fixed.y;
-      target.x = stageCameraX(step.stage, fixed.k);
-    }
-    return target;
   }
 
   function laneDotWorldY(which, stageIdx, view, valsOpt) {
@@ -635,13 +576,15 @@
     if (!app.classList.contains("step-stage-focus")) return;
     const minLeft = personaRailScreenRight() + PERSONA_CONTENT_GAP_PX;
     let contentL = leftmostMapGraphicScreenLeft();
-    const st = camera.getState();
-  const maxNudge = 96;
-    if (contentL < minLeft - 0.5) {
-      const deficit = Math.min(maxNudge, minLeft - contentL);
+    let guard = 0;
+    while (contentL < minLeft - 0.5 && guard < 6) {
+      const deficit = minLeft - contentL;
+      const st = camera.getState();
       camera.setState({ ...st, x: st.x + deficit });
+      contentL = leftmostMapGraphicScreenLeft();
+      guard += 1;
     }
-    applyStageColumnClip("clip-only");
+    if (guard > 0) scheduleStageLabelLayout();
   }
 
   let stageLabelLayoutToken = 0;
@@ -769,28 +712,6 @@
     });
   }
 
-  function spineStripWorldY(iconsTop) {
-    const top = Number.isFinite(iconsTop) ? iconsTop : iconsSlotTop;
-    return top + ICON_SLOT_H / 2;
-  }
-
-  function syncSpinesFromLayoutSnapshot(snap) {
-    world.querySelectorAll("#spine-layer .stage-spine").forEach((line) => {
-      const i = +line.dataset.stage;
-      if (!Number.isFinite(i)) return;
-      const c = snap.cols[i];
-      const stripLineY = snap.stripY;
-      const iconsTop = c ? c.iconsTop : iconsSlotTop;
-      const yJoin = Number.isFinite(stripLineY) ? stripLineY : spineStripWorldY(iconsTop);
-      const part = line.dataset.spinePart;
-      if (part === "upper") {
-        line.setAttribute("y2", String(yJoin));
-      } else if (part === "lower") {
-        line.setAttribute("y1", String(yJoin));
-      }
-    });
-  }
-
   function syncStageSpineToIconRow() {
     if (
       !app.classList.contains("step-stage-focus") &&
@@ -806,20 +727,13 @@
       if (!icons) return;
       const iconsTop = parseFloat(icons.style.top);
       if (!Number.isFinite(iconsTop)) return;
-      const stripLineY = spineStripWorldY(iconsTop);
+      const upperEnd = iconsTop - 8;
+      const lowerStart = iconsTop + ICON_SLOT_H + 6;
       const y1 = parseFloat(line.getAttribute("y1"));
       const y2 = parseFloat(line.getAttribute("y2"));
       if (!Number.isFinite(y1) || !Number.isFinite(y2)) return;
-      const part = line.dataset.spinePart;
-      if (part === "upper") {
-        line.setAttribute("y2", String(stripLineY));
-      } else if (part === "lower") {
-        line.setAttribute("y1", String(stripLineY));
-      } else if (y2 < y1) {
-        line.setAttribute("y2", String(stripLineY));
-      } else {
-        line.setAttribute("y1", String(stripLineY));
-      }
+      if (y2 < y1) line.setAttribute("y2", String(upperEnd));
+      else line.setAttribute("y1", String(lowerStart));
     });
   }
 
@@ -1145,20 +1059,7 @@
   function syncStageFocusLayoutComplete(step) {
     if (!step || step.stage == null) return;
     syncStageStripLayout(step);
-    if (!layoutZoomReady()) return;
-    syncCalloutScreenTypography();
-    syncCalloutBoxSize();
-    syncStageNameAndIconBaseline(step, columnStripForMode("stage"));
-    enforceCalloutNumGap();
-    enforceCalloutNameGap();
-    enforceNumNameGap();
-    resolveCalloutStacking();
-    syncEdgeClipLabels();
-    applyStageColumnClip("clip-only");
-    syncStageMapLines();
-    refineStageStripVertical();
-    syncStageMapLines();
-    syncInterventionLeaders(columnStripForMode("stage"));
+    syncCalloutFit();
     syncStageHighlight(step.stage);
   }
 
@@ -1220,12 +1121,13 @@
     if (from.highlight && to.highlight) {
       out.highlight = {
         left: from.highlight.left + (to.highlight.left - from.highlight.left) * t,
-        top: from.highlight.top + (to.highlight.top - from.highlight.top) * t,
         width: from.highlight.width + (to.highlight.width - from.highlight.width) * t,
-        height: from.highlight.height + (to.highlight.height - from.highlight.height) * t,
       };
     } else if (t >= 0.995 && to.highlight) {
-      out.highlight = { ...to.highlight };
+      out.highlight = {
+        left: to.highlight.left,
+        width: to.highlight.width,
+      };
     }
     return out;
   }
@@ -1270,9 +1172,7 @@
       band.style.top = `${hr.top}px`;
       band.style.height = `${hr.height}px`;
     }
-    if (duringLerp) {
-      syncSpinesFromLayoutSnapshot(snap);
-    } else {
+    if (!duringLerp) {
       syncStageSpineToIconRow();
       syncInterventionLeaders(columnStripForMode("stage"));
     }
@@ -1304,11 +1204,8 @@
     const margin = MAP_EDGE_FADE_PX + 12;
     const safeL = vp.left + MAP_EDGE_FADE_PX + 6;
     const safeR = vp.right - MAP_EDGE_FADE_PX - 6;
-    const focus =
-      D.presentation[stepIndex]?.stage != null ? D.presentation[stepIndex].stage : -1;
     world.querySelectorAll(".stage-col").forEach((col) => {
-      const si = +col.dataset.stage;
-      if (col.classList.contains("stage-current") || (focus >= 0 && Math.abs(si - focus) <= 2)) {
+      if (col.classList.contains("stage-current")) {
         col.classList.remove("col-clipped");
         return;
       }
@@ -1810,18 +1707,17 @@
       let spines = "";
       for (let i = 0; i < STAGE_N; i++) {
         const L = stageStackLayout(i, strip);
-        const stripMid = L.iconsTop + ICON_SLOT_H / 2;
-        const upperEnd = stripMid;
-        const lowerStart = stripMid;
+        const upperEnd = L.spineUpperEnd;
+        const lowerStart = L.spineLowerStart;
         spineViews.forEach((vk) => {
           const cy = valueToY(cBand, frustrationVals("c", vk)[i]);
           const ay = valueToY(aBand, frustrationVals("a", vk)[i]);
           const isAfter = vk === "after";
           const spineFocus = focusStage < 0 || i === focusStage;
-          const op = compare ? (isAfter ? 0.38 : 0.52) : spineFocus ? 0.4 : 0.14;
+          const op = compare ? (isAfter ? 0.38 : 0.52) : spineFocus ? 0.48 : 0.22;
           const dash = compare && isAfter ? ' stroke-dasharray="10 7"' : "";
-          spines += `<line class="stage-spine" data-stage="${i}" data-spine-part="upper" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
-          spines += `<line class="stage-spine" data-stage="${i}" data-spine-part="lower" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
+          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${cy}" x2="${STAGE_X[i]}" y2="${upperEnd}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
+          spines += `<line class="stage-spine" data-stage="${i}" x1="${STAGE_X[i]}" y1="${lowerStart}" x2="${STAGE_X[i]}" y2="${ay}" stroke="${INK}" stroke-width="1.15" opacity="${op}"${dash}/>`;
         });
       }
       spineLayer.innerHTML = spines;
@@ -1950,8 +1846,7 @@
     });
 
     const cam0 = camera.getState();
-    const stageCam =
-      step.stage != null ? { ...getStageFixedCamera(), x: stageCameraX(step.stage, getStageFixedCamera().k) } : null;
+    const stageCam = step.stage != null ? cameraTargetForStep(step) : null;
     const jagToEnd = toView === "before" ? 1 : 0;
     const jagFromEnd = toView === "before" ? 0 : 1;
     const ghostJagToEnd = toView === "before" ? 0 : 1;
@@ -2824,12 +2719,9 @@
       if (step.stage != null) {
         if (layoutTo) applyStageLayoutSnapshot(layoutTo);
         syncStageFocusLayoutComplete(step);
-        syncStageHighlight(step.stage);
         alignPersonaPinboard(step);
-        refineStageStripVertical();
-        syncStageMapLines();
         enforcePersonaContentGap();
-        syncInterventionLeaders();
+        scheduleStageLabelLayout();
       } else {
         syncInterventionLeaders();
         syncOverviewPersonaScale();
@@ -2842,12 +2734,12 @@
       syncStageFocusLayoutComplete(step);
       layoutTo = captureStageLayoutSnapshot();
       applyStageLayoutSnapshot(layoutFrom);
-      const fixed = getStageFixedCamera();
-      const fromX = stageCameraX(prevStep.stage, fixed.k);
-      const toX = stageCameraX(step.stage, fixed.k);
-      camera.setState({ k: fixed.k, y: fixed.y, x: fromX });
+      const locked = getStageLockedKy();
+      const fromX = cameraXForStageFocus(prevStep.stage, locked.k);
+      const toX = cameraXForStageFocus(step.stage, locked.k);
+      camera.setState({ k: locked.k, y: locked.y, x: fromX });
       const flyMs = shot.ms || 700;
-      camera.flyTo({ k: fixed.k, x: toX, y: fixed.y }, flyMs, (e) => {
+      camera.flyTo({ k: locked.k, x: toX, y: locked.y }, flyMs, (e) => {
         applyStageLayoutSnapshot(mixStageLayoutSnapshots(layoutFrom, layoutTo, e), true);
         syncStageHighlight(step.stage);
         if (e >= 1) finishStep(e);
@@ -2856,7 +2748,7 @@
       return;
     }
     if (step.stage != null) {
-      const target = stageCameraTarget(step);
+      const target = cameraTargetForStep(step);
       const flyMs = stepAnim ? shot.ms || 820 : 0;
       if (!stepAnim) {
         camera.setState(target);
@@ -3027,12 +2919,11 @@
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
   window.addEventListener("resize", () => {
-    invalidateStageFixedCamera();
+    invalidateStageLockedKy();
     camera.resize();
     const step = D.presentation[stepIndex];
     if (step.stage != null) {
-      const target = stageCameraTarget(step);
-      camera.setState(target);
+      camera.setState(cameraTargetForStep(step));
       syncStageFocusLayoutComplete(step);
       alignPersonaPinboard(step);
       enforcePersonaContentGap();
