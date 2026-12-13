@@ -184,13 +184,7 @@ window.JOURNEY_DATA = {
           "icon": "summons"
         }
       ],
-      "complainantQuote": {
-        "text": "Just ask for settle in a installments",
-        "speaker": "A complainant, prototype test answer on the summons reply slip",
-        "sourceFrame": "36 What makes people take the next step (671:439)",
-        "nodeId": "701:411",
-        "note": "The slip was tested on the summons (card 4). The slip was later dropped in favour of the QR reply."
-      },
+      "complainantQuote": null,
       "accusedQuote": null,
       "beforeLine": "Summons are unclear and lawyers have little time to explain them. Incomplete addresses make the accused hard to find.",
       "afterLine": "The summons stays as it is today. The accused may already know their options from the notice pack.",
