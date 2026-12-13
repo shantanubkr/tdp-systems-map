@@ -596,7 +596,8 @@
   let tokenLayout = null;
 
   function lineTokenDotWorld(which, stageIdx, valsC, valsA) {
-    const x = STAGE_X[stageIdx] + (which === "c" ? 14 : -14);
+    const xOff = which === "c" ? 14 : -14;
+    const x = STAGE_X[stageIdx] + xOff;
     const y =
       which === "c"
         ? valueToY(cBand, valsC[stageIdx])
@@ -621,7 +622,7 @@
       const el = document.createElement("div");
       el.className = "line-token";
       el.dataset.which = which;
-      el.innerHTML = `<img src="${bust(`./${p.image}`)}" alt="" />`;
+      el.innerHTML = `<img src="${bust(`./${personaPortrait(p)}`)}" alt="" />`;
       layer.appendChild(el);
     });
     return layer;
@@ -718,17 +719,15 @@
     el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
   }
 
-  const TOKEN_MAX_NUDGE = 28;
+  const TOKEN_MAX_NUDGE = 112;
 
-  function placeOneLineToken(which, wx, wy, stageIdx) {
-    const p = worldToViewport(wx, wy);
-    const originSx = p.x;
-    const originSy = p.y;
-    let sx = p.x;
-    let sy = p.y;
-    const anchor = "center";
-    const safe = viewportSafeTokenBox();
-    for (let i = 0; i < 8; i++) {
+  function tokenHitsBlockers(sx, sy, anchor, blockers) {
+    const box = tokenScreenBox(sx, sy, anchor);
+    return blockers.some((b) => rectsOverlap(box, rectInflate(b, TOKEN_CLEAR)));
+  }
+
+  function nudgeTokenFromBlockers(sx, sy, anchor, blockers, safe) {
+    for (let i = 0; i < 28; i++) {
       const box = tokenScreenBox(sx, sy, anchor);
       let dx = 0;
       let dy = 0;
@@ -736,18 +735,56 @@
       if (box.bottom > safe.bottom) dy -= box.bottom - safe.bottom;
       if (box.left < safe.left) dx += safe.left - box.left;
       if (box.right > safe.right) dx -= box.right - safe.right;
+      for (const b of blockers) {
+        const hit = rectInflate(b, TOKEN_CLEAR);
+        if (!rectsOverlap(box, hit)) continue;
+        const overlapY = Math.min(box.bottom, hit.bottom) - Math.max(box.top, hit.top);
+        const overlapX = Math.min(box.right, hit.right) - Math.max(box.left, hit.left);
+        if (overlapY > 2 && overlapX > 2) {
+          if (overlapY >= overlapX) {
+            dy += box.top + box.height / 2 < hit.top + hit.height / 2 ? -overlapY - TOKEN_CLEAR : overlapY + TOKEN_CLEAR;
+          } else {
+            dx += box.left + box.width / 2 < hit.left + hit.width / 2 ? -overlapX - TOKEN_CLEAR : overlapX + TOKEN_CLEAR;
+          }
+        }
+      }
       if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) break;
       sx += dx;
       sy += dy;
     }
-    const dist = Math.hypot(sx - originSx, sy - originSy);
-    if (dist > TOKEN_MAX_NUDGE) {
-      const s = TOKEN_MAX_NUDGE / dist;
-      sx = originSx + (sx - originSx) * s;
-      sy = originSy + (sy - originSy) * s;
+    return { sx, sy };
+  }
+
+  function placeOneLineToken(which, wx, wy, stageIdx) {
+    const p = worldToViewport(wx, wy);
+    const originSx = p.x;
+    const originSy = p.y;
+    const safe = viewportSafeTokenBox();
+    const blockers = collectTokenBlockers(stageIdx);
+    const anchorOrder = which === "c" ? ["above", "center", "below"] : ["below", "center", "above"];
+    let placed = null;
+    for (const anchor of anchorOrder) {
+      let { sx, sy } = nudgeTokenFromBlockers(originSx, originSy, anchor, blockers, safe);
+      const dist = Math.hypot(sx - originSx, sy - originSy);
+      if (dist > TOKEN_MAX_NUDGE) {
+        const s = TOKEN_MAX_NUDGE / dist;
+        sx = originSx + (sx - originSx) * s;
+        sy = originSy + (sy - originSy) * s;
+      }
+      if (!tokenHitsBlockers(sx, sy, anchor, blockers)) {
+        placed = { sx, sy, anchor };
+        break;
+      }
+      if (!placed) placed = { sx, sy, anchor };
     }
-    setLineTokenDom(which, sx, sy, anchor);
-    return { sx, sy, anchor };
+    if (placed && tokenHitsBlockers(placed.sx, placed.sy, placed.anchor, blockers)) {
+      let { sx, sy } = nudgeTokenFromBlockers(placed.sx, placed.sy, placed.anchor, blockers, safe);
+      if (!tokenHitsBlockers(sx, sy, placed.anchor, blockers)) {
+        placed = { sx, sy, anchor: placed.anchor };
+      }
+    }
+    setLineTokenDom(which, placed.sx, placed.sy, placed.anchor);
+    return placed;
   }
 
   function separateLineTokens() {
@@ -1026,31 +1063,14 @@
   }
 
   function syncOverviewPersonaScale() {
-    const on =
-      app.classList.contains("step-overview") || app.classList.contains("step-compare");
     syncComparePersonaRails();
-    syncPersonaRailBustMode();
-    if (!on) {
-      world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
-        img.style.height = "";
-        img.style.maxWidth = "";
-      });
-      world.querySelectorAll(".persona-rail .lane-name").forEach((el) => {
-        el.style.removeProperty("font-size");
-      });
-      return;
-    }
-    const k = Math.max(0.06, camera.getState().k);
-    const targetPx = app.classList.contains("step-compare") ? 168 : 152;
-    const h = Math.min(880, targetPx / k);
-    const labelScreen = app.classList.contains("step-compare") ? 15 : Math.max(15, clampScreenFontPx(18));
-    const nameFs = labelScreen / k;
-    world.querySelectorAll(".persona-rail .persona-sketch").forEach((img) => {
-      img.style.height = `${h}px`;
-      img.style.maxWidth = `${Math.round(h * 0.68)}px`;
-    });
+    const k = Math.max(LAYOUT_ZOOM_READY, layoutZoomK());
+    const nameFs = 30 / k;
     world.querySelectorAll(".persona-rail .lane-name").forEach((el) => {
       el.style.fontSize = `${nameFs}px`;
+    });
+    world.querySelectorAll(".persona-rail .persona-level-word").forEach((el) => {
+      el.style.fontSize = `${22 / k}px`;
     });
   }
 
@@ -1775,16 +1795,7 @@
       const y1 = parseFloat(pathStrip.getAttribute("y1"));
       if (Number.isFinite(y1)) stripYVal = y1;
     }
-    const band = world.querySelector("#stage-highlight");
     let highlight = null;
-    if (band && !band.classList.contains("is-hidden")) {
-      highlight = {
-        left: parseFloat(band.style.left) || 0,
-        top: parseFloat(band.style.top) || 0,
-        width: parseFloat(band.style.width) || 0,
-        height: parseFloat(band.style.height) || 0,
-      };
-    }
     return { cols, stripY: stripYVal, highlight };
   }
 
@@ -1845,19 +1856,9 @@
       line.setAttribute("y1", String(snap.stripY));
       line.setAttribute("y2", String(snap.stripY));
     });
-    const band = world.querySelector("#stage-highlight");
     const focusCol = world.querySelector(".stage-col.stage-current");
     const focusIdx = focusCol ? +focusCol.dataset.stage : NaN;
-    if (band && Number.isFinite(focusIdx)) {
-      const hr = highlightBandRect(focusIdx);
-      band.classList.remove("is-hidden");
-      if (snap.highlight) {
-        band.style.left = `${snap.highlight.left}px`;
-        band.style.width = `${snap.highlight.width}px`;
-      }
-      band.style.top = `${hr.top}px`;
-      band.style.height = `${hr.height}px`;
-    }
+    if (Number.isFinite(focusIdx)) syncStageHighlight(focusIdx);
     if (!duringLerp) {
       syncStageSpineToIconRow();
       syncInterventionLeaders(columnStripForMode("stage"));
@@ -1921,11 +1922,12 @@
         <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${col}"></span></div>
       </div>`;
       return `<div class="pin-persona" data-which="${which}">
-        ${track}
         <button type="button" class="persona-hit pin-hit" data-which="${which}" aria-label="${esc(p.title)}">
-          <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
-          <span class="lane-name">${esc(p.title)}</span>
-          <span class="pin-fr-state" style="color:${col}">${esc(state)}</span>
+          <img class="persona-face" src="${bust(`./${personaPortrait(p)}`)}" alt="" />
+          <div class="lane-meta">
+            <span class="lane-name">${esc(p.title)}</span>
+            <span class="pin-fr-state" style="color:${col}">${esc(state)}</span>
+          </div>
         </button>
       </div>`;
     }
@@ -2016,52 +2018,81 @@
     return Math.max(band.top - margin, Math.min(band.bottom + margin, y));
   }
 
-  function jaggedSegment(a, b, segIndex, which, before, band) {
-    const rng = which === "c" ? rngC : rngA;
-    const out = [a];
-    if (!before) {
-      const jit = 4 + rng() * 2;
-      const sign = segIndex % 2 === 0 ? 1 : -1;
-      for (let j = 1; j <= 2; j++) {
-        const t = j / 3;
-        const x = a.x + (b.x - a.x) * t;
-        const baseY = a.y + (b.y - a.y) * t;
-        out.push({ x, y: spikeY(baseY + sign * jit * (j % 2 ? 1 : -1), band) });
+  function hexChannel(hex, shift) {
+    return (parseInt(hex.slice(1), 16) >> shift) & 255;
+  }
+
+  function frColorInterp(v) {
+    const t = Math.max(0, Math.min(1, v));
+    const g = [hexChannel(FR_GREEN, 16), hexChannel(FR_GREEN, 8), hexChannel(FR_GREEN, 0)];
+    const y = [hexChannel(FR_YELLOW, 16), hexChannel(FR_YELLOW, 8), hexChannel(FR_YELLOW, 0)];
+    const r = [hexChannel(FR_RED, 16), hexChannel(FR_RED, 8), hexChannel(FR_RED, 0)];
+    const a = t <= 0.5 ? g : y;
+    const b = t <= 0.5 ? y : r;
+    const u = t <= 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
+    const mix = (i) => Math.round(a[i] + (b[i] - a[i]) * u);
+    return `rgb(${mix(0)},${mix(1)},${mix(2)})`;
+  }
+
+  function catmullRomPoint(p0, p1, p2, p3, t) {
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return {
+      x:
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+      y:
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+    };
+  }
+
+  function resampleCatmullRom(anchors, samplesPerSeg) {
+    const n = samplesPerSeg || 8;
+    if (anchors.length < 2) return anchors.slice();
+    const out = [];
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const p0 = anchors[Math.max(0, i - 1)];
+      const p1 = anchors[i];
+      const p2 = anchors[i + 1];
+      const p3 = anchors[Math.min(anchors.length - 1, i + 2)];
+      for (let j = 0; j < n; j++) {
+        if (i > 0 || j > 0) out.push(catmullRomPoint(p0, p1, p2, p3, j / n));
       }
-      out.push(b);
-      return out;
     }
-    const spikes = 3;
-    const amps = [24, 26, 22];
-    for (let j = 1; j <= spikes; j++) {
-      const t = j / (spikes + 1);
-      const x = a.x + (b.x - a.x) * t;
-      const baseY = a.y + (b.y - a.y) * t;
-      const sign = j % 2 === 1 ? 1 : -1;
-      const amp = amps[j - 1] + ((segIndex + j) % 3) * 0.9;
-      out.push({ x, y: spikeY(baseY + sign * amp, band) });
-    }
-    out.push(b);
+    out.push(anchors[anchors.length - 1]);
     return out;
   }
 
-  function lanePts(vals, band, before, which) {
-    const base = vals.map((v, i) => ({
-      x: STAGE_X[i],
-      y: valueToY(band, v),
-    }));
-    let pts = [base[0]];
+  function laneDenseAnchors(vals, band, before) {
+    const base = vals.map((v, i) => ({ x: STAGE_X[i], y: valueToY(band, v) }));
+    const dense = [base[0]];
     for (let i = 0; i < base.length - 1; i++) {
-      const seg = jaggedSegment(base[i], base[i + 1], i, which, before, band);
-      pts.push(...seg.slice(1));
+      const a = base[i];
+      const b = base[i + 1];
+      const steps = before ? 8 : 6;
+      for (let j = 1; j <= steps; j++) {
+        const t = j / (steps + 1);
+        const x = a.x + (b.x - a.x) * t;
+        const baseY = a.y + (b.y - a.y) * t;
+        const amp = before ? 20 + (j % 3) * 6 : 14 + (j % 2) * 5;
+        const wave = Math.sin(t * Math.PI) * amp * (j % 2 === 0 ? 1 : -0.9);
+        dense.push({ x, y: clampBandY(baseY + wave, band) });
+      }
+      dense.push(b);
     }
-    return pts.map((p, idx) => ({
-      x: p.x,
-      y:
-        before && idx > 0 && idx < pts.length - 1
-          ? spikeY(p.y, band)
-          : clampBandY(p.y, band),
-    }));
+    return dense;
+  }
+
+  function lanePts(vals, band, before, _which) {
+    const smooth = resampleCatmullRom(laneDenseAnchors(vals, band, before), 7);
+    return smooth.map((p) => ({ x: p.x, y: clampBandY(p.y, band) }));
   }
 
   function frustrationVals(which, view) {
@@ -2081,10 +2112,23 @@
   }
 
   function frColor(v) {
-    const L = frLevel(v);
-    if (L === "low") return FR_GREEN;
-    if (L === "mid") return FR_YELLOW;
-    return FR_RED;
+    return frColorInterp(v);
+  }
+
+  function personaPortrait(p) {
+    return p.portrait || p.image;
+  }
+
+  function syncFrLineStrokeWidth() {
+    if (!world) return;
+    const k = Math.max(LAYOUT_ZOOM_READY, camera.getState().k);
+    const mainSw = 7 / k;
+    const ghostSw = 3 / k;
+    world.querySelectorAll("#fr-layer .fr-seg").forEach((seg) => {
+      const ghost =
+        seg.classList.contains("fr-ghost-c") || seg.classList.contains("fr-ghost-a");
+      seg.setAttribute("stroke-width", String(ghost ? ghostSw : mainSw));
+    });
   }
 
   function frLevelLabel(v) {
@@ -2287,17 +2331,11 @@
         .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
         .join("")}</div>`;
       return `<div class="persona-rail" data-which="${which}" style="top:${cy}px">
-        <div class="fr-gauge fr-gauge-rail" aria-hidden="true">
-          <span class="fg-label fg-top">High</span>
-          <div class="fg-track"><span class="fg-marker"></span></div>
-          <span class="fg-label fg-bottom">Low</span>
-          <span class="fg-level-readout"></span>
-        </div>
         <button type="button" class="lane-persona persona-hit" data-which="${which}" aria-label="${esc(p.title)}">
-          <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
+          <img class="persona-face" src="${bust(`./${personaPortrait(p)}`)}" alt="" />
           <div class="lane-meta">
-            <img class="persona-bust is-hidden" src="${bust(`./${p.portrait || p.image}`)}" alt="" />
             <span class="lane-name">${esc(p.title)}</span>
+            <span class="persona-level-word"></span>
           </div>
         </button>
       </div>`;
@@ -2305,7 +2343,9 @@
     s += personaRail("c") + personaRail("a");
 
     s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true" id="intervention-leaders"></svg>`;
-    s += `<div id="stage-highlight" class="stage-highlight is-hidden"></div>`;
+    s += `<div id="stage-focus-marker" class="stage-focus-marker is-hidden" aria-hidden="true">
+      <span class="stage-focus-pill"></span><span class="stage-focus-line"></span>
+    </div>`;
     s += `<div id="quote-pin-layer" class="quote-pin-layer"></div>`;
 
     D.stickies.forEach((st, si) => {
@@ -2356,22 +2396,31 @@
     return `${d} L ${pts[pts.length - 1].x} ${floor} L ${pts[0].x} ${floor} Z`;
   }
 
-  const GHOST_LINE_OP = 0.075;
-  const GHOST_LINE_SW = 2.5;
+  const GHOST_LINE_OP = 0.1;
+  const GHOST_LINE_SW = 3;
 
-  function coloredSegments(pts, vals, cls, beforeLine, compareAfter, opts) {
+  function coloredSegments(pts, vals, cls, _beforeLine, compareAfter, opts) {
     const o = opts || {};
-    const sw = o.sw != null ? o.sw : beforeLine ? 8 : 7;
+    const sw = o.sw != null ? o.sw : 7;
     const lineOp = o.opacity != null ? o.opacity : compareAfter ? 0.92 : 1;
     let html = "";
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
-      const va = frAtX(a.x, vals);
-      const vb = frAtX(b.x, vals);
-      const col = frColor((va + vb) / 2);
-      const dash = compareAfter ? ` stroke-dasharray="10 7"` : "";
-      html += `<line class="fr-seg ${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" stroke-linecap="${beforeLine ? "butt" : "round"}" stroke-linejoin="${beforeLine ? "miter" : "round"}" opacity="${lineOp}"${dash}/>`;
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(1, Math.ceil(segLen / 12));
+      for (let s = 0; s < steps; s++) {
+        const t0 = s / steps;
+        const t1 = (s + 1) / steps;
+        const x0 = a.x + (b.x - a.x) * t0;
+        const y0 = a.y + (b.y - a.y) * t0;
+        const x1 = a.x + (b.x - a.x) * t1;
+        const y1 = a.y + (b.y - a.y) * t1;
+        const vm = frAtX((x0 + x1) * 0.5, vals);
+        const col = frColorInterp(vm);
+        const dash = compareAfter ? ` stroke-dasharray="10 7"` : "";
+        html += `<line class="fr-seg ${cls}" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${lineOp}"${dash}/>`;
+      }
     }
     return html;
   }
@@ -2417,12 +2466,16 @@
       vals.forEach((v, i) => {
         const y = valueToY(band, v);
         const col = frColor(v);
-        const dotR = frLevel(v) === "high" ? 8 : frLevel(v) === "mid" ? 7 : 6;
+        const focusCol = focusStage >= 0 && i === focusStage;
+        const dotR = focusCol ? 14 : frLevel(v) === "high" ? 8 : frLevel(v) === "mid" ? 7 : 6;
+        const strokeW = focusCol ? 3 : 1.5;
+        const strokeCol = focusCol ? "#ffffff" : INK;
         const op = compare && m.view === "after" ? 0.9 : 1;
-        html += `<circle class="fr-dot ${m.cls}-dot" data-stage="${i}" data-which="${m.which}" cx="${STAGE_X[i]}" cy="${y}" r="${dotR}" fill="${col}" stroke="${INK}" stroke-width="1.5" opacity="${op}"/>`;
+        html += `<circle class="fr-dot ${m.cls}-dot${focusCol ? " fr-dot-focus" : ""}" data-stage="${i}" data-which="${m.which}" cx="${STAGE_X[i]}" cy="${y}" r="${dotR}" fill="${col}" stroke="${strokeCol}" stroke-width="${strokeW}" opacity="${op}"/>`;
       });
     });
     layer.innerHTML = html;
+    syncFrLineStrokeWidth();
     if (focusStage >= 0) {
       layer.querySelectorAll(".fr-dot").forEach((d) => {
         d.classList.toggle("fr-dot-dim", +d.dataset.stage !== focusStage);
@@ -2473,20 +2526,26 @@
 
   function syncPersonaGauges(step) {
     const si = frustrationStageForStep(step);
+    const k = Math.max(LAYOUT_ZOOM_READY, layoutZoomK());
     world.querySelectorAll(".persona-rail").forEach((rail) => {
       const v = frustrationVals(rail.dataset.which, viewMode)[si];
-      applyGaugeMarker(rail.querySelector(".fg-marker"), v);
+      const word = rail.querySelector(".persona-level-word");
+      if (word) {
+        word.textContent = frLevelLabel(v);
+        word.style.color = frColor(v);
+        word.style.fontSize = `${22 / k}px`;
+      }
     });
     const board = document.getElementById("persona-pinboard");
     if (board && !board.classList.contains("is-hidden")) {
       board.querySelectorAll(".pin-persona").forEach((pin) => {
         const which = pin.dataset.which;
         const v = frustrationVals(which, viewMode)[si];
-        applyGaugeMarker(pin.querySelector(".fg-marker"), v);
         const state = pin.querySelector(".pin-fr-state");
         if (state) {
           state.textContent = frLevelLabel(v);
           state.style.color = frColor(v);
+          state.style.fontSize = `${22 / k}px`;
         }
       });
     }
@@ -2539,6 +2598,7 @@
       html += `<circle class="fr-dot fr-main-a-dot" data-stage="${i}" data-which="a" cx="${STAGE_X[i]}" cy="${valueToY(aBand, v)}" r="7" fill="${frColor(v)}" stroke="${INK}" stroke-width="1.5"/>`;
     });
     layer.innerHTML = html;
+    syncFrLineStrokeWidth();
     syncInterventionLeaders();
     const step = D.presentation[stepIndex];
     const focus = step.stage != null ? step.stage : -1;
@@ -2992,22 +3052,16 @@
   function syncBottomBarTitle(_step) {}
 
   function syncPeopleSlide() {
-    const fill = (imgId, heroId, p) => {
-      const img = document.getElementById(imgId);
+    const fill = (heroId, p) => {
       const el = document.getElementById(heroId);
-      if (img) img.src = bust(`./${p.image}`);
       if (!el) return;
-      const role = p.roleLabel || "";
-      const portrait = p.portrait || p.image;
       el.innerHTML = `<div class="people-card-portrait-wrap" aria-hidden="true">
-          <img class="people-card-portrait" src="${bust(`./${portrait}`)}" alt="" />
+          <img class="people-card-portrait" src="${bust(`./${personaPortrait(p)}`)}" alt="" />
         </div>
-        <h2 class="people-hero-name">${esc(p.title)}</h2>
-        ${role ? `<p class="people-hero-role">${esc(role)}</p>` : ""}
-        <p class="people-hero-line">${esc(p.summary || "")}</p>`;
+        <h2 class="people-hero-name">${esc(p.title)}</h2>`;
     };
-    fill("people-img-c", "people-hero-c", D.complainant);
-    fill("people-img-a", "people-hero-a", D.accused);
+    fill("people-hero-c", D.complainant);
+    fill("people-hero-a", D.accused);
   }
 
   function syncMapAreaBelowNav() {
@@ -3035,11 +3089,10 @@
     }
     if (showBand && heading) {
       heading.textContent = step.heading || step.title || "";
-      if (lead) {
-        const showLead = !!step.lead && step.id !== "compare";
-        lead.textContent = showLead ? step.lead : "";
-        lead.classList.toggle("is-hidden", !showLead);
-      }
+    }
+    if (lead) {
+      lead.textContent = "";
+      lead.classList.add("is-hidden");
     }
     if (onPeople) syncPeopleSlide();
     syncMapAreaBelowNav();
@@ -3194,18 +3247,26 @@
   }
 
   function syncStageHighlight(focus) {
-    const band = world.querySelector("#stage-highlight");
-    if (!band) return;
-    if (focus < 0) {
-      band.classList.add("is-hidden");
+    const marker = world.querySelector("#stage-focus-marker");
+    if (!marker) return;
+  const step = D.presentation[stepIndex];
+    if (focus < 0 || !app.classList.contains("step-stage-focus") || step?.stage == null) {
+      marker.classList.add("is-hidden");
+      marker.setAttribute("aria-hidden", "true");
       return;
     }
-    band.classList.remove("is-hidden");
-    const r = highlightBandRect(focus);
-    band.style.left = `${r.left}px`;
-    band.style.width = `${r.width}px`;
-    band.style.top = `${r.top}px`;
-    band.style.height = `${r.height}px`;
+    marker.classList.remove("is-hidden");
+    marker.setAttribute("aria-hidden", "false");
+    const strip = columnStripForMode(stripModeForStep(step));
+    const L = stageStackLayout(focus, strip);
+    const x = STAGE_X[focus];
+    const top = (L.calloutTop != null ? L.calloutTop : strip.calloutZoneTop) - 10;
+    const bottom = strip.iconsBottom + 28;
+    marker.style.left = `${x}px`;
+    marker.style.top = `${top}px`;
+    marker.style.height = `${Math.max(120, bottom - top)}px`;
+    const pill = marker.querySelector(".stage-focus-pill");
+    if (pill) pill.textContent = mapColumnShortLabel(focus, viewMode);
   }
 
   function syncQuotePins() {
@@ -3323,6 +3384,7 @@
       fly(target, ms, (e) => {
         refreshLineTokenScreen();
         refreshMapColumnLabelsScreen();
+        syncFrLineStrokeWidth();
         if (tick) tick(e);
       });
     };
@@ -3331,6 +3393,7 @@
       flyBox(box, pad, ms, solo, (e) => {
         refreshLineTokenScreen();
         refreshMapColumnLabelsScreen();
+        syncFrLineStrokeWidth();
         if (tick) tick(e);
       }, options);
     };
@@ -3339,6 +3402,7 @@
       setSt(s);
       refreshLineTokenScreen();
       refreshMapColumnLabelsScreen();
+      syncFrLineStrokeWidth();
     };
   })();
 
@@ -3436,9 +3500,8 @@
 
     const colorKey = document.getElementById("fr-color-key");
     if (colorKey) {
-      const showKey = step.id === "overview";
-      colorKey.classList.toggle("is-hidden", !showKey);
-      colorKey.setAttribute("aria-hidden", showKey ? "false" : "true");
+      colorKey.classList.add("is-hidden");
+      colorKey.setAttribute("aria-hidden", "true");
     }
 
     world.querySelectorAll(".stage-col").forEach((col) => {
@@ -3733,6 +3796,8 @@
     if (step.id !== "before-journey") beforeJourneyTokenStage = step.stage != null ? step.stage : 0;
     camera.stop();
     navLock = true;
+    const stepAnimNav = userNav && !prefersReducedMotion();
+    app.classList.toggle("nav-animating", stepAnimNav);
     syncNavButtons();
     syncSlideChrome(step);
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
@@ -3749,6 +3814,7 @@
       if (e < 1) return;
       const runDone = () => {
         navLock = false;
+        app.classList.remove("nav-animating");
         syncNavButtons();
         if (step.stage != null) {
           if (layoutTo) applyStageLayoutSnapshot(layoutTo);
