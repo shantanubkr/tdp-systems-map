@@ -16,7 +16,9 @@
   const storyScene = document.getElementById("story-scene");
   const sceneTrack = document.getElementById("scene-track");
   const chaosLayer = document.getElementById("chaos-layer");
+  const stageVisual = document.getElementById("stage-visual");
   const quoteRail = document.getElementById("quote-rail");
+  const quoteBelow = document.getElementById("quote-below");
   const actorC = document.getElementById("actor-c");
   const actorA = document.getElementById("actor-a");
   const actorCImg = document.getElementById("actor-c-img");
@@ -37,6 +39,16 @@
 
   const STAGE_N = D.stages.length;
   const AFTER_SYNC_FROM = 2;
+  const STAGE_X_SHORT = [
+    "Cheque",
+    "Notice",
+    "15 days",
+    "Complaint",
+    "Summons",
+    "Bail",
+    "Hearings",
+    "End",
+  ];
   const INTERVENTION_LINES = {
     1: "Demand notice with First Step pack",
     2: "Settlement Companion, QR response and Cost of delay sheet",
@@ -92,15 +104,23 @@
   }
 
   function stageLead(st, view, stageIdx) {
-    let line = plain(view === "after" ? st.afterLine : st.beforeLine || st.whatHappens);
-    if (view === "before" && stageIdx >= 3) {
-      line = `${line} Dates slip. Trips to court pile up. Costs grow.`;
-    } else if (view === "before" && stageIdx === 2) {
-      line = `${line} Little happens. The 15 days slip away.`;
-    } else if (view === "after" && stageIdx >= 2) {
-      line = `${line} Both sides can see a way to end this sooner.`;
+    if (view === "after") {
+      return plain(st.afterLine);
     }
-    return line;
+    const base = plain(st.beforeLine || st.whatHappens);
+    if (stageIdx >= 5) {
+      return `${base} Dates keep slipping and costs grow.`;
+    }
+    if (stageIdx === 4) {
+      return `${base} The first court date is still ahead.`;
+    }
+    if (stageIdx === 3) {
+      return `${base} Another trip to court begins.`;
+    }
+    if (stageIdx === 2) {
+      return base.replace(/\.\s*The 15 days pass with little happening\.?/i, ".").trim();
+    }
+    return base;
   }
 
   function parseStepFromUrl() {
@@ -133,28 +153,33 @@
 
   function renderChart(svg, which, viewKey, endIdx, compare) {
     const w = 900;
-    const h = compare ? 240 : 280;
-    const pad = { l: 58, r: 28, t: 22, b: 44 };
+    const h = compare ? 300 : 196;
+    const pad = compare
+      ? { l: 52, r: 18, t: 14, b: 52 }
+      : { l: 50, r: 14, t: 14, b: 38 };
     const innerW = w - pad.l - pad.r;
     const innerH = h - pad.t - pad.b;
     const xAt = (i) => pad.l + (i / Math.max(1, STAGE_N - 1)) * innerW;
     const yAt = (v) => pad.t + (1 - v) * innerH;
+    const labelY = compare ? h - 12 : h - 4;
+    const axisFs = compare ? 20 : 28;
+    const nowFs = 26;
 
-    let html = `<rect width="${w}" height="${h}" fill="#fffdf9" rx="10"/>`;
-    html += `<text class="chart-legend-y" x="10" y="${pad.t + 16}">High</text>`;
-    html += `<text class="chart-legend-y" x="10" y="${pad.t + innerH + 4}">Low</text>`;
+    let html = `<rect width="${w}" height="${h}" fill="#fffdf9" rx="8"/>`;
+    html += `<text class="chart-legend-y" x="8" y="${pad.t + axisFs - 4}" font-size="${axisFs}">High</text>`;
+    html += `<text class="chart-legend-y" x="8" y="${pad.t + innerH - 2}" font-size="${axisFs}">Low</text>`;
     for (let g = 0; g <= 4; g++) {
       const gy = pad.t + (g / 4) * innerH;
       html += `<line x1="${pad.l}" y1="${gy}" x2="${w - pad.r}" y2="${gy}" stroke="#6b00121a" stroke-width="1.5"/>`;
     }
 
-    function segmentPaths(vals, dash, baseOpacity, fadeAfter) {
+    function segmentPaths(vals, dash, baseOpacity, fadeAfter, strokeW) {
       let out = "";
       for (let i = 0; i < vals.length - 1; i++) {
         const op = fadeAfter && i >= endIdx ? baseOpacity * 0.2 : baseOpacity;
         const mid = (vals[i] + vals[i + 1]) / 2;
         const col = frColor(mid);
-        const sw = compare ? 6 : i >= endIdx ? 5 : 9;
+        const sw = strokeW;
         const dashAttr = dash ? ` stroke-dasharray="14 9"` : "";
         out += `<path d="M${xAt(i)} ${yAt(vals[i])} L${xAt(i + 1)} ${yAt(vals[i + 1])}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity="${op}"${dashAttr}/>`;
       }
@@ -164,25 +189,30 @@
     if (compare) {
       const before = fullSeries(which, "before", true);
       const after = fullSeries(which, "after", true);
-      html += segmentPaths(before, false, 1, false);
-      html += segmentPaths(after, true, 0.95, false);
+      html += segmentPaths(before, false, 1, false, 7);
+      html += segmentPaths(after, true, 0.95, false, 7);
+      STAGE_X_SHORT.forEach((lab, i) => {
+        const x = xAt(i);
+        html += `<text x="${x}" y="${labelY}" text-anchor="middle" font-size="${axisFs}" font-weight="700" fill="#6b0012">${lab}</text>`;
+      });
     } else {
       const today = fullSeries(which, "today", false);
       const mainKey = viewKey === "after" ? "after" : "today";
       const main = fullSeries(which, mainKey, false);
       if (viewKey === "after") {
-        html += segmentPaths(today, false, 0.22, false);
+        html += segmentPaths(today, false, 0.22, false, 5);
       }
-      html += segmentPaths(main, viewKey === "after", 1, true);
+      html += segmentPaths(main, viewKey === "after", 1, true, 7);
       const cur = main[Math.min(endIdx, STAGE_N - 1)];
       const cx = xAt(endIdx);
       const cy = yAt(cur);
-      html += `<circle cx="${cx}" cy="${cy}" r="22" fill="none" stroke="${frColor(cur)}" stroke-width="3" opacity="0.45"/>`;
-      html += `<circle cx="${cx}" cy="${cy}" r="14" fill="${frColor(cur)}" stroke="#6b0012" stroke-width="3"/>`;
-      html += `<text x="${cx}" y="${h - 10}" text-anchor="middle" font-size="18" font-weight="700" fill="#6b0012">Now</text>`;
+      html += `<circle cx="${cx}" cy="${cy}" r="20" fill="none" stroke="${frColor(cur)}" stroke-width="3" opacity="0.45"/>`;
+      html += `<circle cx="${cx}" cy="${cy}" r="12" fill="${frColor(cur)}" stroke="#6b0012" stroke-width="3"/>`;
+      html += `<text x="${cx}" y="${labelY}" text-anchor="middle" font-size="${nowFs}" font-weight="700" fill="#6b0012">Now</text>`;
     }
 
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     svg.innerHTML = html;
   }
 
@@ -193,23 +223,31 @@
   function renderPeopleStep() {
     clearPeopleIntro();
     storyScene.classList.add("is-people");
-    actorC.classList.add("is-hidden");
-    actorA.classList.add("is-hidden");
+    actorC.classList.remove("is-hidden");
+    actorA.classList.remove("is-hidden");
+    actorCImg.src = bust(`./${D.complainant.image}`);
+    actorAImg.src = bust(`./${D.accused.image}`);
+    actorCImg.alt = PERSONA.c.name;
+    actorAImg.alt = PERSONA.a.name;
+    actorC.style.left = "26%";
+    actorA.style.left = "74%";
+    actorC.style.transform = "translateX(-50%)";
+    actorA.style.transform = "translateX(-50%)";
     sceneProps.innerHTML = "";
     chaosLayer.classList.add("is-hidden");
     quoteRail.classList.add("is-hidden");
+    quoteBelow.classList.add("is-hidden");
+    sceneRow.classList.remove("quotes-below");
 
     const wrap = document.createElement("div");
     wrap.className = "people-intro";
     wrap.innerHTML = `
       <div class="people-card">
-        <img src="${bust("./" + D.complainant.image)}" alt="" />
         <p class="people-name">${plain(PERSONA.c.name)}</p>
         <p class="people-role">${plain(PERSONA.c.role)}</p>
         <p class="people-line">${plain(D.complainant.summary)}</p>
       </div>
       <div class="people-card">
-        <img src="${bust("./" + D.accused.image)}" alt="" />
         <p class="people-name">${plain(PERSONA.a.name)}</p>
         <p class="people-role">${plain(PERSONA.a.role)}</p>
         <p class="people-line">${plain(D.accused.summary)}</p>
@@ -224,21 +262,33 @@
       return;
     }
     chaosLayer.classList.remove("is-hidden");
-    const chips = [];
-    if (stageIdx >= 6) chips.push({ t: "Next date, again", l: 2, tp: 0 });
-    if (stageIdx >= 5) chips.push({ t: "Waiting at court", l: 68, tp: 0 });
-    if (stageIdx >= 4) chips.push({ t: "Costs pile up", l: 34, tp: 0 });
-    if (stageIdx >= 3) chips.push({ t: "Another trip to court", l: 52, tp: 0 });
-    chaosLayer.innerHTML = chips
+    const labels = [];
+    if (stageIdx >= 3) labels.push("Another trip to court");
+    if (stageIdx >= 4) labels.push("Costs pile up");
+    if (stageIdx >= 5) labels.push("Waiting at court");
+    if (stageIdx >= 6) labels.push("Next date, again");
+    chaosLayer.innerHTML = labels
+      .map((t) => `<span class="chaos-chip">${plain(t)}</span>`)
+      .join("");
+  }
+
+  function quoteCardsHtml(items) {
+    return items
       .map(
-        (c) =>
-          `<span class="chaos-chip" style="left:${c.l}%;top:${c.tp}%">${plain(c.t)}</span>`
+        (item) =>
+          `<div class="quote-card"><p class="quote-who">${item.who}</p><p class="quote-text">${item.text}</p></div>`
       )
       .join("");
   }
 
   function renderQuoteRail(st) {
     quoteRail.innerHTML = "";
+    quoteBelow.innerHTML = "";
+    quoteRail.classList.add("is-hidden");
+    quoteBelow.classList.add("is-hidden");
+    sceneRow.classList.remove("quotes-below");
+    app.classList.remove("has-quotes-below");
+
     const items = [];
     if (st.complainantQuote?.text) {
       items.push({ who: plain(PERSONA.c.role), text: plain(st.complainantQuote.text) });
@@ -249,17 +299,20 @@
         text: plain(st.accusedQuote.text),
       });
     }
-    if (!items.length) {
-      quoteRail.classList.add("is-hidden");
-      return;
+    if (!items.length) return;
+
+    const totalChars = items.reduce((n, i) => n + i.text.length, 0);
+    const useBelow = items.length > 1 || totalChars > 140;
+
+    if (useBelow) {
+      sceneRow.classList.add("quotes-below");
+      app.classList.add("has-quotes-below");
+      quoteBelow.classList.remove("is-hidden");
+      quoteBelow.innerHTML = quoteCardsHtml(items);
+    } else {
+      quoteRail.classList.remove("is-hidden");
+      quoteRail.innerHTML = quoteCardsHtml(items);
     }
-    quoteRail.classList.remove("is-hidden");
-    items.forEach((item) => {
-      const card = document.createElement("div");
-      card.className = "quote-card";
-      card.innerHTML = `<p class="quote-who">${item.who}</p><p class="quote-text">${item.text}</p>`;
-      quoteRail.appendChild(card);
-    });
   }
 
   function renderSceneStage(stageIdx) {
@@ -273,12 +326,16 @@
     actorCImg.alt = PERSONA.c.name;
     actorAImg.alt = PERSONA.a.name;
 
-    const t = stageIdx / Math.max(1, STAGE_N - 1);
-    const xC = 4 + t * 58;
-    const xA = 10 + t * 54;
+    const walk = stageIdx / Math.max(1, STAGE_N - 1);
+    const xC = 16 + walk * 28;
+    const xA = 56 + walk * 26;
     actorC.style.left = `${xC}%`;
     actorA.style.left = `${xA}%`;
-    sceneProps.style.left = `calc(${xC}% + 40px)`;
+    actorC.style.transform = "translateX(-50%)";
+    actorA.style.transform = "translateX(-50%)";
+    const mid = (xC + xA) / 2;
+    sceneProps.style.left = `${mid}%`;
+    sceneProps.style.transform = "translateX(-50%)";
 
     const arts = iconsForStage(stageIdx, viewMode);
     sceneProps.innerHTML = arts
@@ -312,6 +369,10 @@
     progressEl.textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     btnBack.disabled = stepIndex === 0 || transitionLock;
     btnNext.disabled = stepIndex === D.presentation.length - 1 || transitionLock;
+
+    if (stageVisual) {
+      stageVisual.classList.toggle("is-hidden", isCompare);
+    }
 
     if (isPeople) {
       storyTitle.textContent = plain(step.title);
@@ -354,6 +415,10 @@
       } else {
         interventionBanner.classList.add("is-hidden");
       }
+      app.classList.toggle(
+        "has-intervention",
+        !interventionBanner.classList.contains("is-hidden")
+      );
     }
     writeUrl();
   }

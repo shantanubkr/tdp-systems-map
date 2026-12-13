@@ -120,13 +120,33 @@ body::after {
 }
 
 .app.step-stage .story-main {
-  grid-template-rows: auto minmax(300px, 1.45fr) auto minmax(188px, 1fr);
+  grid-template-rows: auto minmax(0, 1.05fr) auto auto minmax(170px, 0.95fr);
   gap: 6px;
 }
 
+.app.step-stage.has-quotes-below .story-main {
+  grid-template-rows: auto minmax(200px, 1.02fr) auto auto minmax(156px, 0.84fr);
+}
+
 .app.step-stage .story-lead {
-  font-size: clamp(17px, 1.55vw, 20px);
-  line-height: 1.35;
+  font-size: clamp(17px, 1.55vw, 19px);
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.stage-visual {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.stage-visual.is-hidden {
+  display: none;
 }
 
 .story-head {
@@ -158,8 +178,20 @@ body::after {
 }
 
 .app.step-stage .scene-row {
-  min-height: 300px;
+  flex: 1;
+  min-height: 210px;
+  max-height: 272px;
   overflow: hidden;
+}
+
+.app.step-stage.has-quotes-below .scene-row {
+  min-height: 190px;
+  max-height: 230px;
+}
+
+.scene-row.quotes-below .story-scene {
+  flex: 1;
+  width: 100%;
 }
 
 .scene-row.is-people-only .quote-rail {
@@ -220,7 +252,10 @@ body::after {
 }
 
 .story-scene.is-people .scene-path {
-  display: none;
+  display: block;
+  border-top: 4px dashed var(--ink);
+  opacity: 0.55;
+  box-shadow: 0 6px 0 var(--peach);
 }
 
 .scene-floor {
@@ -234,22 +269,33 @@ body::after {
 }
 
 .story-scene.is-people .scene-floor {
-  height: 12%;
-  background: linear-gradient(180deg, var(--peach) 0%, #f0a050 100%);
-  border-top: none;
-  box-shadow: inset 0 4px 0 var(--ink);
+  height: 22%;
+  background: linear-gradient(180deg, var(--lime) 0%, #7bc96a 100%);
+  border-top: 3px solid var(--ink);
 }
 
 .scene-track {
   position: absolute;
   inset: 0;
   z-index: 3;
+  overflow: hidden;
 }
 
 .chaos-layer {
   position: absolute;
-  inset: 8% 4% 28% 4%;
+  top: 3%;
+  right: 3%;
+  left: auto;
+  width: min(46%, 380px);
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+  align-items: flex-end;
+  max-height: 42%;
+  overflow: visible;
   pointer-events: none;
+  z-index: 6;
 }
 
 .chaos-layer.is-hidden {
@@ -257,7 +303,7 @@ body::after {
 }
 
 .chaos-chip {
-  position: absolute;
+  position: static;
   padding: 6px 12px;
   font-size: 17px;
   font-weight: 700;
@@ -292,11 +338,15 @@ body::after {
 .actor-a {
   top: auto;
   bottom: 21%;
-  transform: translateX(-12%);
+  transform: translateX(-50%);
 }
 
 .app.step-stage .actor img {
-  height: clamp(210px, 32vh, 258px);
+  height: clamp(176px, 26vh, 218px);
+}
+
+.story-scene.is-people .actor img {
+  height: 156px;
 }
 
 .actor figcaption {
@@ -312,7 +362,7 @@ body::after {
 
 .scene-props {
   position: absolute;
-  bottom: 26%;
+  bottom: 44%;
   display: flex;
   gap: 10px;
   z-index: 5;
@@ -330,18 +380,37 @@ body::after {
 }
 
 .quote-rail {
-  flex: 0 0 min(340px, 32vw);
+  flex: 0 0 min(320px, 30vw);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 240px;
-  max-height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  min-width: 220px;
+  overflow: visible;
 }
 
 .quote-rail.is-hidden {
   display: none;
+}
+
+.quote-below {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.quote-below:has(.quote-card:nth-child(2)) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.quote-below.is-hidden {
+  display: none;
+}
+
+.scene-row.quotes-below .quote-rail {
+  display: none !important;
 }
 
 .quote-card {
@@ -369,14 +438,17 @@ body::after {
 
 .people-intro {
   position: absolute;
-  inset: 0;
-  bottom: 15%;
+  left: 0;
+  right: 0;
+  top: 5%;
+  bottom: 48%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  gap: 48px;
-  padding: 16px 5% 20px;
+  gap: 72px;
+  padding: 4px 6%;
   z-index: 4;
+  pointer-events: none;
 }
 
 .people-card {
@@ -388,14 +460,6 @@ body::after {
   text-align: center;
 }
 
-.people-card img {
-  height: 280px;
-  width: auto;
-  max-width: 240px;
-  object-fit: contain;
-  filter: drop-shadow(4px 7px 0 #6b001240);
-}
-
 .people-card .people-name {
   font-family: var(--head);
   font-size: 34px;
@@ -405,7 +469,7 @@ body::after {
 }
 
 .people-card .people-role {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   margin: 0 0 10px;
   color: var(--teal);
@@ -453,6 +517,7 @@ body::after {
   border-radius: 16px;
   padding: 10px 14px 8px;
   box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
 .chart-label {
@@ -465,9 +530,6 @@ body::after {
 
 .fr-chart {
   width: 100%;
-  flex: 1;
-  min-height: 160px;
-  max-height: min(260px, 32vh);
   display: block;
 }
 
@@ -476,9 +538,31 @@ body::after {
   z-index: 2;
 }
 
+.app.step-stage .chart-hero {
+  max-height: 100%;
+}
+
+.app.step-stage .chart-hero {
+  grid-template-rows: auto minmax(0, 1fr);
+  display: grid;
+  overflow: hidden;
+}
+
 .app.step-stage .fr-chart {
-  min-height: 178px;
-  max-height: min(228px, 30vh);
+  width: 100%;
+  height: 156px;
+  min-height: 156px;
+  max-height: 156px;
+  flex: none;
+}
+
+.app.step-stage.has-intervention .chart-hero {
+  grid-template-rows: auto 150px;
+}
+
+.app.step-stage.has-intervention .fr-chart {
+  height: 150px;
+  max-height: 150px;
 }
 
 .chart-legend-y {
@@ -514,9 +598,27 @@ body::after {
   min-height: 0;
 }
 
+.app.step-compare .compare-charts {
+  min-height: 0;
+  height: 100%;
+}
+
+.app.step-compare .compare-charts .chart-block {
+  display: grid;
+  grid-template-rows: auto auto;
+  height: auto;
+  padding-bottom: 10px;
+}
+
+.app.step-compare .compare-charts .chart-label {
+  flex-shrink: 0;
+}
+
 .compare-charts .fr-chart {
-  max-height: min(220px, 30vh);
-  min-height: 150px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  max-height: min(44vh, 400px);
 }
 
 .app.step-compare .story-main {
@@ -545,7 +647,7 @@ body::after {
   margin-right: 8px;
 }
 
-.app.step-compare .scene-row,
+.app.step-compare .stage-visual,
 .app.step-compare .story-charts,
 .app.step-compare .intervention-banner {
   display: none;
