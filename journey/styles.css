@@ -73,6 +73,10 @@ body::after {
   flex-direction: column;
 }
 
+.app.step-compare .map-shift {
+  position: absolute;
+}
+
 .app.map-title-band-on .viewport,
 .app.map-title-band-on .people-slide {
   top: var(--map-title-band-h);
@@ -235,9 +239,13 @@ body::after {
   box-shadow: 18px 18px #47000855;
 }
 
-.app.step-stage-focus .world {
+.app.step-stage-focus .world,
+.app.step-compare .world,
+.app.step-before-wide .world,
+.app.step-overview .world {
   outline: none;
   box-shadow: none;
+  background: #ffffff;
 }
 
 .world.dragging {
@@ -427,7 +435,14 @@ body::after {
   background: #ffffff;
   padding: 4px 10px;
   border-radius: 999px;
-  box-shadow: 0 0 0 3px #ffffff;
+  box-shadow: 0 0 0 4px #ffffff;
+  position: relative;
+  z-index: 4;
+}
+
+.app.step-overview .strip-band-label,
+.app.step-compare .strip-band-label {
+  z-index: 4;
 }
 
 .app.step-overview .stage-num,
@@ -840,9 +855,10 @@ body::after {
 }
 
 .compare-legend {
-  position: fixed;
-  right: 16px;
-  bottom: calc(var(--nav) + 16px);
+  position: absolute;
+  left: calc(var(--persona-pin-w) + 14px);
+  right: auto;
+  bottom: 12px;
   z-index: 55;
   display: flex;
   flex-direction: column;
@@ -1750,7 +1766,7 @@ body::after {
 }
 
 .path-strip {
-  stroke-linecap: round;
+  stroke-linecap: butt;
 }
 
 .chrome {
@@ -2464,9 +2480,13 @@ body::after {
   right: 0;
 }
 
-.app.step-stage-focus .map-title-band.slide-chrome {
+.app.step-stage-focus .map-title-band.slide-chrome,
+.app.step-compare .map-title-band.slide-chrome {
   left: var(--persona-pin-w);
-  padding-left: 10px;
+  padding-left: 14px;
+  width: calc(100% - var(--persona-pin-w));
+  box-sizing: border-box;
+  z-index: 35;
 }
 
 .slide-chrome.is-hidden {
@@ -2500,8 +2520,14 @@ body::after {
   display: none;
 }
 
+.app.step-personas .viewport {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .app.step-personas .world {
-  opacity: 0.32;
+  opacity: 0;
 }
 
 .app.step-personas .persona-rail,
@@ -2523,9 +2549,10 @@ body::after {
   z-index: 28;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  padding: 24px 32px 16px 28px;
+  justify-content: center;
+  padding: 24px 32px;
   pointer-events: none;
+  background: #ffffff;
 }
 
 .people-slide.is-hidden {
@@ -2586,6 +2613,13 @@ body::after {
   max-width: none;
   object-fit: cover;
   object-position: center 18%;
+}
+
+.people-card-portrait.persona-face {
+  width: 100% !important;
+  height: 100% !important;
+  border: none;
+  border-radius: 0;
 }
 
 .people-hero-name {
