@@ -820,14 +820,49 @@
 
   const TOKEN_DOT_GAP_SCREEN_PX = 8;
 
-  function placeOneLineToken(which, wx, wy, _stageIdx) {
+  function screenYToViewport(sy) {
+    return sy - viewport.getBoundingClientRect().top;
+  }
+
+  function personaLineExtremeScreen(which, stageIdx, edge, wx, wy) {
+    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
+    const colR = col?.getBoundingClientRect();
+    const cls = which === "c" ? "fr-main-c" : "fr-main-a";
+    let best = edge === "bottom" ? -Infinity : Infinity;
+    const use = (y) => {
+      if (edge === "bottom") best = Math.max(best, y);
+      else best = Math.min(best, y);
+    };
+    world.querySelectorAll(`#fr-layer .fr-seg.${cls}`).forEach((seg) => {
+      const r = seg.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      if (colR && (r.right < colR.left - 28 || r.left > colR.right + 28)) return;
+      use(edge === "bottom" ? r.bottom : r.top);
+    });
+    world
+      .querySelectorAll(`#fr-layer .fr-dot[data-which="${which}"][data-stage="${stageIdx}"]`)
+      .forEach((dot) => {
+        const r = dot.getBoundingClientRect();
+        if (r.width < 1) return;
+        use(edge === "bottom" ? r.bottom : r.top);
+      });
+    if (edge === "bottom" && best > -Infinity) return best;
+    if (edge === "top" && best < Infinity) return best;
+    const p = worldToViewport(wx, wy);
+    const vr = viewport.getBoundingClientRect();
+    return vr.top + p.y + (edge === "bottom" ? 4 : -4);
+  }
+
+  function placeOneLineToken(which, wx, wy, stageIdx) {
     const p = worldToViewport(wx, wy);
     if (which === "c") {
       setLineTokenDom("c", p.x, p.y - TOKEN_DOT_GAP_SCREEN_PX, "above");
       return { sx: p.x, sy: p.y - TOKEN_DOT_GAP_SCREEN_PX, anchor: "above" };
     }
-    setLineTokenDom("a", p.x, p.y + TOKEN_DOT_GAP_SCREEN_PX, "below");
-    return { sx: p.x, sy: p.y + TOKEN_DOT_GAP_SCREEN_PX, anchor: "below" };
+    const lineBottomScreen = personaLineExtremeScreen("a", stageIdx, "bottom", wx, wy);
+    const sy = screenYToViewport(lineBottomScreen) + TOKEN_DOT_GAP_SCREEN_PX;
+    setLineTokenDom("a", p.x, sy, "below");
+    return { sx: p.x, sy, anchor: "below" };
   }
 
   function separateLineTokens() {
@@ -1358,10 +1393,54 @@
     return true;
   }
 
-  function hideInMapStickiesOnFocusedAfter() {
-    const step = D.presentation[stepIndex];
+  function isFocusedAfterStage(stepIdx, view, step) {
     const detailOn = step && step.stage != null;
-    return viewMode === "after" && detailOn && stepIndex >= 4 && stepIndex <= 8;
+    return view === "after" && detailOn && stepIdx >= 4 && stepIdx <= 8;
+  }
+
+  function hideInMapStickiesOnFocusedAfter() {
+    return isFocusedAfterStage(stepIndex, viewMode, D.presentation[stepIndex]);
+  }
+
+  function syncFocusedAfterStageClass(step) {
+    const s = step ?? D.presentation[stepIndex];
+    const on = isFocusedAfterStage(stepIndex, viewMode, s);
+    app.classList.toggle("focused-after-stage", on);
+    document.documentElement.classList.toggle("journey-focused-after-boot", false);
+  }
+
+  function syncInMapStickyVisibility(step) {
+    const wide =
+      step.id === "overview" ||
+      step.id === "compare" ||
+      step.id === "before-intro" ||
+      step.id === "before-journey";
+    const focus = step.stage != null ? step.stage : -1;
+    const detailOn = focus >= 0 || step.id === "before-journey";
+    const hideFocusedAfter = hideInMapStickiesOnFocusedAfter();
+    world.querySelectorAll(".sticky-note").forEach((el) => {
+      const si = +el.dataset.sticky;
+      const stage = D.stickies[si]?.stage;
+      let show = false;
+      if (hideFocusedAfter) {
+        show = false;
+      } else if (step.id === "before-intro" && viewMode === "before") {
+        show = true;
+      } else if (step.id === "before-journey" && viewMode === "before") {
+        show = stage != null && beforeJourneyTokenStage >= stage;
+      } else if (!detailOn) {
+        show = viewMode === "before" && (wide || step.id === "compare");
+        if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
+      } else if (viewMode === "before") {
+        if (detailOn && stepIndex >= 4 && stepIndex <= 8) {
+          show = stage === focus;
+        } else {
+          show =
+            stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
+        }
+      }
+      el.style.visibility = show ? "visible" : "hidden";
+    });
   }
 
   function syncStageStickyNotes() {
@@ -1380,6 +1459,7 @@
       const st = D.stickies[si];
       if (!st) return;
       if (!onStageTour || viewMode !== "before") {
+        if (hideInMapStickiesOnFocusedAfter()) el.style.visibility = "hidden";
         el.style.removeProperty("font-size");
         return;
       }
@@ -2310,9 +2390,14 @@
   function syncFocusColumnCallouts(step) {
     const focus = step?.stage;
     const on = focus != null && stepIndex >= 4 && stepIndex <= 8;
+    const hideAllOnMap = hideInMapStickiesOnFocusedAfter();
     world.querySelectorAll(".intervention-callout").forEach((co) => {
       if (!on) {
         co.classList.remove("callout-focus-hidden");
+        return;
+      }
+      if (hideAllOnMap) {
+        co.classList.add("callout-focus-hidden");
         return;
       }
       const si = +co.dataset.stage;
@@ -2323,7 +2408,8 @@
       svg.querySelectorAll(".inv-leader-line").forEach((ln) => {
         const x = parseFloat(ln.getAttribute("x1"));
         const si = STAGE_X.findIndex((sx) => Math.abs(sx - x) < 1);
-        ln.style.opacity = si === focus ? "" : "0";
+        const show = hideAllOnMap ? false : si === focus;
+        ln.style.opacity = show ? "" : "0";
       });
     }
   }
@@ -2859,6 +2945,9 @@
           "fr-main-a"
         );
         applyContent();
+        syncFocusedAfterStageClass(step);
+        syncInMapStickyVisibility(step);
+        syncFocusColumnCallouts(step);
         renderMapGraphics(toView, false, focusStage);
         syncInterventionLeaders();
         syncPersonaGauges(step);
@@ -3578,6 +3667,7 @@
     document.getElementById("view-before").classList.toggle("on", v === "before");
     document.getElementById("view-after").classList.toggle("on", v === "after");
     app.classList.toggle("view-after", v === "after");
+    syncFocusedAfterStageClass();
   }
 
   function setView(v, animate) {
@@ -3600,6 +3690,9 @@
     }
     if (!animate || reduced) {
       applyContent();
+      syncFocusedAfterStageClass(step);
+      syncInMapStickyVisibility(step);
+      syncFocusColumnCallouts(step);
       renderMapGraphics(v, false, frustrationStageForStep(step));
       syncInterventionLeaders();
       if (stagePanelMode === "stage") syncStagePanel(step);
@@ -3684,29 +3777,8 @@
       el.style.display = step.id === "personas" ? "flex" : "none";
     });
 
-    world.querySelectorAll(".sticky-note").forEach((el) => {
-      const si = +el.dataset.sticky;
-      const stage = D.stickies[si]?.stage;
-      let show = false;
-      if (step.id === "before-intro" && viewMode === "before") {
-        show = true;
-      } else if (step.id === "before-journey" && viewMode === "before") {
-        show = stage != null && beforeJourneyTokenStage >= stage;
-      } else if (!detailOn) {
-        show = viewMode === "before" && (wide || step.id === "compare");
-        if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
-      } else if (hideInMapStickiesOnFocusedAfter()) {
-        show = false;
-      } else if (viewMode === "before") {
-        if (detailOn && stepIndex >= 4 && stepIndex <= 8) {
-          show = stage === focus;
-        } else {
-          show =
-            stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
-        }
-      }
-      el.style.visibility = show ? "visible" : "hidden";
-    });
+    syncFocusedAfterStageClass(step);
+    syncInMapStickyVisibility(step);
 
     syncFocusColumnCallouts(step);
 
@@ -4308,6 +4380,8 @@
     syncMapAreaBelowNav();
     const step = D.presentation[stepIndex];
     syncSlideChrome(step);
+    syncFocusedAfterStageClass(step);
+    syncInMapStickyVisibility(step);
     refreshLineTokenScreen();
   });
   window.__journeyCameraState = () => camera.getState();
