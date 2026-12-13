@@ -116,16 +116,50 @@ body::after {
 }
 
 .app.step-compare .story-main {
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto;
+  align-content: start;
+  overflow: hidden;
 }
 
 .app.step-stage .story-main {
-  grid-template-rows: auto minmax(0, 1.05fr) auto auto minmax(170px, 0.95fr);
-  gap: 6px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto 170px;
+  gap: 4px;
+  overflow: hidden;
+  padding-top: 10px;
+  padding-bottom: 4px;
 }
 
 .app.step-stage.has-quotes-below .story-main {
-  grid-template-rows: auto minmax(200px, 1.02fr) auto auto minmax(156px, 0.84fr);
+  grid-template-rows: auto minmax(156px, 0.44fr) auto auto 170px;
+}
+
+.app.step-stage.has-quotes-below.has-intervention .story-main {
+  grid-template-rows: auto 148px auto auto 162px;
+}
+
+.app.step-stage.has-quotes-below.has-intervention .scene-row {
+  min-height: 140px;
+  max-height: 148px;
+}
+
+.app.step-stage.has-quotes-below.has-intervention .story-charts {
+  height: 162px;
+  max-height: 162px;
+}
+
+.app.step-stage.has-quotes-below.has-intervention .chart-hero {
+  grid-template-rows: auto 118px;
+}
+
+.app.step-stage.has-quotes-below.has-intervention .fr-chart {
+  height: 118px;
+  min-height: 118px;
+  max-height: 118px;
+}
+
+.app.step-stage .story-title {
+  font-size: clamp(28px, 2.4vw, 36px);
+  margin-bottom: 2px;
 }
 
 .app.step-stage .story-lead {
@@ -179,14 +213,14 @@ body::after {
 
 .app.step-stage .scene-row {
   flex: 1;
-  min-height: 210px;
-  max-height: 272px;
+  min-height: 200px;
+  max-height: 268px;
   overflow: hidden;
 }
 
 .app.step-stage.has-quotes-below .scene-row {
-  min-height: 190px;
-  max-height: 230px;
+  min-height: 168px;
+  max-height: 196px;
 }
 
 .scene-row.quotes-below .story-scene {
@@ -210,7 +244,7 @@ body::after {
 }
 
 .app.step-stage .story-scene {
-  min-height: 300px;
+  min-height: 0;
   height: 100%;
 }
 
@@ -343,11 +377,16 @@ body::after {
 }
 
 .app.step-stage .actor img {
-  height: clamp(148px, 20vh, 172px);
+  height: clamp(152px, 21vh, 176px);
+}
+
+.app.step-stage.has-quotes-below .actor img {
+  height: 132px;
 }
 
 .story-scene.is-people .actor img {
-  height: 156px;
+  height: 0;
+  display: none;
 }
 
 .actor figcaption {
@@ -402,8 +441,18 @@ body::after {
 
 .quote-below:has(.quote-card:nth-child(2)) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 0.36fr) minmax(0, 0.64fr);
   gap: 10px;
+  align-items: start;
+}
+
+.quote-below .quote-card {
+  padding: 10px 12px;
+}
+
+.quote-below .quote-text {
+  font-size: 16px;
+  line-height: 1.35;
 }
 
 .quote-below.is-hidden {
@@ -441,31 +490,42 @@ body::after {
   position: absolute;
   left: 0;
   right: 0;
-  top: 5%;
-  bottom: 48%;
+  top: 3%;
+  bottom: 23%;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: center;
-  gap: 72px;
-  padding: 4px 6%;
+  gap: 40px;
+  padding: 0 4% 6px;
   z-index: 4;
   pointer-events: none;
 }
 
 .people-card {
   flex: 1;
-  max-width: 440px;
+  max-width: 460px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  justify-content: flex-start;
+}
+
+.people-card img {
+  width: auto;
+  height: clamp(220px, 36vh, 258px);
+  max-width: 230px;
+  object-fit: contain;
+  margin-top: 8px;
+  flex-shrink: 0;
+  filter: drop-shadow(4px 7px 0 #6b001240);
 }
 
 .people-card .people-name {
   font-family: var(--head);
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 700;
-  margin: 14px 0 4px;
+  margin: 0 0 4px;
   color: var(--maroon);
 }
 
@@ -477,22 +537,24 @@ body::after {
 }
 
 .people-card .people-line {
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 600;
   margin: 0;
   color: var(--ink-soft);
-  max-width: 22em;
+  max-width: 20em;
+  line-height: 1.32;
 }
 
 .intervention-banner {
-  padding: 10px 16px;
+  padding: 8px 14px;
   background: var(--mint);
   border: 3px solid var(--teal);
   border-radius: 14px;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 700;
   box-shadow: var(--shadow);
   color: var(--ink);
+  line-height: 1.3;
 }
 
 .intervention-banner.is-hidden {
@@ -502,8 +564,12 @@ body::after {
 .story-charts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 8px;
   min-height: 0;
+  height: 170px;
+  max-height: 170px;
+  overflow: hidden;
+  align-self: end;
 }
 
 .chart-hero {
@@ -529,6 +595,12 @@ body::after {
   color: var(--maroon);
 }
 
+.app.step-stage .chart-label {
+  font-size: 22px;
+  margin: 0 0 2px;
+  line-height: 1.1;
+}
+
 .fr-chart {
   width: 100%;
   display: block;
@@ -540,30 +612,33 @@ body::after {
 }
 
 .app.step-stage .chart-hero {
-  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto 126px;
+  height: 100%;
+  max-height: 170px;
+  overflow: hidden;
+  padding: 8px 12px 6px;
 }
 
-.app.step-stage .chart-hero {
-  grid-template-rows: auto minmax(0, 1fr);
-  display: grid;
-  overflow: hidden;
+.app.step-stage .chart-block {
+  padding: 0;
 }
 
 .app.step-stage .fr-chart {
   width: 100%;
-  height: 156px;
-  min-height: 156px;
-  max-height: 156px;
+  height: 126px;
+  min-height: 126px;
+  max-height: 126px;
   flex: none;
 }
 
 .app.step-stage.has-intervention .chart-hero {
-  grid-template-rows: auto 150px;
+  grid-template-rows: auto 122px;
 }
 
 .app.step-stage.has-intervention .fr-chart {
-  height: 150px;
-  max-height: 150px;
+  height: 122px;
+  max-height: 122px;
 }
 
 .chart-legend-y {
@@ -575,9 +650,11 @@ body::after {
 .compare-wrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
+  align-self: start;
+  width: 100%;
 }
 
 .compare-wrap.is-hidden {
@@ -595,35 +672,22 @@ body::after {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  flex: 1;
-  min-height: 0;
-}
-
-.app.step-compare .compare-charts {
-  min-height: 0;
-  height: 100%;
+  width: 100%;
+  align-items: start;
 }
 
 .app.step-compare .compare-charts .chart-block {
-  display: grid;
-  grid-template-rows: auto auto;
+  display: block;
   height: auto;
-  padding-bottom: 10px;
-}
-
-.app.step-compare .compare-charts .chart-label {
-  flex-shrink: 0;
+  padding-bottom: 8px;
 }
 
 .compare-charts .fr-chart {
   width: 100%;
   height: auto;
   aspect-ratio: 3 / 1;
-  max-height: min(44vh, 400px);
-}
-
-.app.step-compare .story-main {
-  overflow: hidden;
+  max-height: min(40vh, 340px);
+  display: block;
 }
 
 .key-after {

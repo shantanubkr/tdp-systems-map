@@ -223,16 +223,8 @@
   function renderPeopleStep() {
     clearPeopleIntro();
     storyScene.classList.add("is-people");
-    actorC.classList.remove("is-hidden");
-    actorA.classList.remove("is-hidden");
-    actorCImg.src = bust(`./${D.complainant.image}`);
-    actorAImg.src = bust(`./${D.accused.image}`);
-    actorCImg.alt = PERSONA.c.name;
-    actorAImg.alt = PERSONA.a.name;
-    actorC.style.left = "26%";
-    actorA.style.left = "74%";
-    actorC.style.transform = "translateX(-50%)";
-    actorA.style.transform = "translateX(-50%)";
+    actorC.classList.add("is-hidden");
+    actorA.classList.add("is-hidden");
     sceneProps.innerHTML = "";
     chaosLayer.classList.add("is-hidden");
     quoteRail.classList.add("is-hidden");
@@ -246,11 +238,13 @@
         <p class="people-name">${plain(PERSONA.c.name)}</p>
         <p class="people-role">${plain(PERSONA.c.role)}</p>
         <p class="people-line">${plain(D.complainant.summary)}</p>
+        <img src="${bust("./" + D.complainant.image)}" alt="" />
       </div>
       <div class="people-card">
         <p class="people-name">${plain(PERSONA.a.name)}</p>
         <p class="people-role">${plain(PERSONA.a.role)}</p>
         <p class="people-line">${plain(D.accused.summary)}</p>
+        <img src="${bust("./" + D.accused.image)}" alt="" />
       </div>`;
     sceneTrack.appendChild(wrap);
   }
