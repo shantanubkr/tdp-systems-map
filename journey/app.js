@@ -751,11 +751,22 @@
   function syncLineTokensForStep(step, view, blendFrom, blendTo, t) {
     const layer = document.getElementById("line-token-layer");
     if (!layer) return;
-    const onStage = step.stage != null;
+    const onStage = lineTokensActive(step);
     layer.classList.toggle("is-hidden", !onStage);
     layer.setAttribute("aria-hidden", onStage ? "false" : "true");
     if (!onStage) {
       tokenLayout = null;
+      return;
+    }
+    if (step.id === "before-journey") {
+      const si = blendTo != null && t != null && t < 1 ? blendTo : beforeJourneyTokenStage;
+      const valsC = frustrationVals("c", "before");
+      const valsA = frustrationVals("a", "before");
+      if (blendFrom != null && blendTo != null && t != null && t < 1) {
+        placeLineTokensAtVals(blendTo, valsC, valsA, blendFrom, blendTo, t);
+      } else {
+        placeLineTokensAtVals(si, valsC, valsA);
+      }
       return;
     }
     const valsC = frustrationVals("c", view);
@@ -1739,11 +1750,7 @@
       const p = personaRecord(which);
       const v = frustrationVals(which, viewMode)[si];
       return `<div class="pin-persona" data-which="${which}">
-        <div class="fr-gauge" aria-hidden="true">
-          <span class="fg-label fg-top">High</span>
-          <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${frColor(v)}"></span></div>
-          <span class="fg-label fg-bottom">Low</span>
-        </div>
+        ${gaugeMarkup(v, true)}
         <button type="button" class="persona-hit pin-hit" data-which="${which}" aria-label="${esc(p.title)}">
           <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
           <span class="lane-name">${esc(p.title)}</span>
@@ -1890,9 +1897,9 @@
     return view === "after" ? lane.after : lane.today;
   }
 
-  const FR_GREEN = "#3faa52";
-  const FR_YELLOW = "#f2c933";
-  const FR_RED = "#d93025";
+  const FR_GREEN = "#22c55e";
+  const FR_YELLOW = "#facc15";
+  const FR_RED = "#ef4444";
 
   function frLevel(v) {
     const t = Math.max(0, Math.min(1, v));
@@ -1908,6 +1915,37 @@
     return FR_RED;
   }
 
+  function frLevelLabel(v) {
+    const L = frLevel(v);
+    if (L === "low") return "Low";
+    if (L === "mid") return "Middle";
+    return "High";
+  }
+
+  function gaugeMarkup(v, prominent) {
+    const col = frColor(v);
+    const read = frLevelLabel(v);
+    return `<div class="fr-gauge${prominent ? " fr-gauge-prominent" : ""}" aria-hidden="true">
+      <span class="fg-label fg-top">High</span>
+      <div class="fg-track"><span class="fg-marker" style="top:${(1 - v) * 100}%;background:${col}"></span></div>
+      <span class="fg-label fg-bottom">Low</span>
+      <span class="fg-level-readout" style="color:${col}">${read}</span>
+    </div>`;
+  }
+
+  let beforeJourneyTokenStage = 0;
+  let beforeJourneyPlaying = false;
+
+  function lineTokensActive(step) {
+    return step && (step.stage != null || step.id === "before-journey");
+  }
+
+  function presentationIndexForLaser(si) {
+    if (si === 0) return 3;
+    if (si >= 1 && si <= 4) return 3 + si;
+    return 8;
+  }
+
   function frAtX(x, vals) {
     if (x <= STAGE_X[0]) return vals[0];
     for (let i = 0; i < STAGE_N - 1; i++) {
@@ -1921,6 +1959,7 @@
 
   function frustrationStageForStep(step) {
     if (step.stage != null) return step.stage;
+    if (step.id === "before-journey") return beforeJourneyTokenStage;
     return 0;
   }
 
@@ -2073,10 +2112,11 @@
         .map((a) => `<span class="chip ally ${which === "a" ? "lav" : ""}">${esc(a.label)}</span>`)
         .join("")}</div>`;
       return `<div class="persona-rail" data-which="${which}" style="top:${cy}px">
-        <div class="fr-gauge" aria-hidden="true">
+        <div class="fr-gauge fr-gauge-rail" aria-hidden="true">
           <span class="fg-label fg-top">High</span>
           <div class="fg-track"><span class="fg-marker"></span></div>
           <span class="fg-label fg-bottom">Low</span>
+          <span class="fg-level-readout"></span>
         </div>
         <button type="button" class="lane-persona persona-hit" data-which="${which}" aria-label="${esc(p.title)}">
           <img class="persona-sketch" src="${bust(`./${p.image}`)}" alt="" />
@@ -2243,6 +2283,11 @@
     if (!marker) return;
     marker.style.top = `${(1 - v) * 100}%`;
     marker.style.background = frColor(v);
+    const read = marker.closest(".fr-gauge")?.querySelector(".fg-level-readout");
+    if (read) {
+      read.textContent = frLevelLabel(v);
+      read.style.color = frColor(v);
+    }
   }
 
   function syncPersonaGauges(step) {
@@ -2501,6 +2546,10 @@
         return { box: overviewMapBox, pad: 36, ms: 840, solo: false };
       case "personas":
         return { box: overviewMapBox, pad: 40, ms: 780, solo: false, maxK: 1.06 };
+      case "before-intro":
+        return { box: overviewMapBox, pad: 32, ms: 760, solo: false };
+      case "before-journey":
+        return { box: overviewMapBox, pad: 28, ms: 640, solo: false };
       default:
         if (step.stage != null) {
           const box = stageViewBox(step.stage, getCameraInsets());
@@ -2553,40 +2602,43 @@
       .map((a) => {
         const key = artefactKey(stageIdx, a) || a.icon;
         const k = D.artefactByKey[key] ? key : artefactKey(stageIdx, a);
-        return `<button type="button" class="panel-artefact-btn" data-artefact="${esc(k || "")}">${iconImg(a.icon, 26)}<span class="panel-artefact-name">${esc(a.name)}</span></button>`;
+        return `<button type="button" class="panel-artefact-btn" data-artefact="${esc(k || "")}">${iconImg(a.icon, 40)}<span class="panel-artefact-name">${esc(a.name)}</span></button>`;
       })
       .join("");
-    return `<section class="panel-artefacts"><h3>Artefacts involved</h3><div class="panel-artefact-list">${items}</div></section>`;
+    return `<div class="panel-artefact-list">${items}</div>`;
   }
 
   function buildStagePanelBodyHtml(step) {
     const st = D.stages[step.stage];
     const copy = panelStageCopy(step.stage, viewMode);
     const people = copy.people.map((p) => `<span class="chip people">${esc(p)}</span>`).join("");
-    const timeSec = copy.timeLimit
-      ? `<section class="panel-time"><h3>Time</h3><p>${esc(copy.timeLimit.text)}</p></section>`
-      : "";
-    return `${timeSec}
-      <section class="panel-people"><h3>People involved</h3><div class="people-chips">${people}</div></section>
+    return `<section class="panel-people"><div class="people-chips">${people}</div></section>
       ${panelArtefactsHtml(step.stage, viewMode)}
-      ${panelQuotesHtml(st)}`;
+      ${panelOneQuoteHtml(st, step.stage)}`;
   }
 
-  function panelQuotesHtml(st) {
-    const blocks = [];
-    if (st.complainantQuote?.text) {
-      blocks.push(
-        `<blockquote class="panel-quote complainant"><span class="quote-who">${esc(quoteLabel(st.complainantQuote))}</span><p>${esc(st.complainantQuote.text)}</p></blockquote>`
-      );
+  const PANEL_QUOTE_SHORT = 96;
+
+  function panelOneQuoteHtml(st, stageIdx) {
+    const q = st.complainantQuote?.text
+      ? st.complainantQuote
+      : st.accusedQuote?.text
+        ? st.accusedQuote
+        : null;
+    if (!q?.text) return "";
+    const text = q.text;
+    const who = esc(quoteLabel(q));
+    if (text.length <= PANEL_QUOTE_SHORT) {
+      return `<blockquote class="panel-quote panel-quote-solo"><span class="quote-who">${who}</span><p>${esc(text)}</p></blockquote>`;
     }
-    if (st.accusedQuote?.text) {
-      blocks.push(
-        `<blockquote class="panel-quote accused"><span class="quote-who">${esc(quoteLabel(st.accusedQuote))}</span><p>${esc(st.accusedQuote.text)}</p></blockquote>`
-      );
-    }
-    return blocks.length
-      ? `<section class="panel-quotes"><h3>Quotes</h3>${blocks.join("")}</section>`
-      : "";
+    const excerpt = `${text.slice(0, PANEL_QUOTE_SHORT).trim()}...`;
+    const uid = `pq-${stageIdx}`;
+    return `<blockquote class="panel-quote panel-quote-solo panel-quote-expandable">
+      <span class="quote-who">${who}</span>
+      <p class="panel-quote-excerpt">${esc(excerpt)}</p>
+      <button type="button" class="panel-quote-toggle" data-quote-for="${uid}" aria-expanded="false">Read full quote</button>
+      <p class="panel-quote-full is-hidden" id="${uid}">${esc(text)}</p>
+    </blockquote>`;
   }
 
   function htmlArtefactPanel(key, stageIdx) {
@@ -2725,12 +2777,13 @@
 
   function syncPanelHead(stageIdx, titleOverride) {
     const meta = stageChromeTitle(stageIdx, viewMode);
-    document.getElementById("stage-panel-kicker").textContent = `Stage ${stageIdx + 1}`;
+    const kicker = document.getElementById("stage-panel-kicker");
+    if (kicker) {
+      kicker.textContent = viewMode === "after" ? "After" : "Stage";
+      kicker.classList.toggle("is-hidden", false);
+    }
     const beforeEl = document.getElementById("stage-panel-before");
-    if (meta.beforeLine) {
-      beforeEl.textContent = meta.beforeLine;
-      beforeEl.classList.remove("is-hidden");
-    } else {
+    if (beforeEl) {
       beforeEl.textContent = "";
       beforeEl.classList.add("is-hidden");
     }
@@ -2744,23 +2797,95 @@
     foot.classList.toggle("is-hidden", !show);
   }
 
-  function syncBottomBarTitle(step) {
-    const beforeEl = document.getElementById("step-before");
-    if (step.stage == null) {
-      beforeEl.classList.add("is-hidden");
-      beforeEl.textContent = "";
-      document.getElementById("step-title").textContent = step.title;
+  function syncBottomBarTitle(_step) {}
+
+  function syncPeopleSlide() {
+    const fill = (id, p) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const role = p.roleLabel || "";
+      el.innerHTML = `<h2 class="people-hero-name">${esc(p.title)}</h2>
+        ${role ? `<p class="people-hero-role">${esc(role)}</p>` : ""}
+        <p class="people-hero-line">${esc(p.summary || "")}</p>`;
+    };
+    fill("people-hero-c", D.complainant);
+    fill("people-hero-a", D.accused);
+  }
+
+  function syncSlideChrome(step) {
+    const heading = document.getElementById("slide-heading");
+    const lead = document.getElementById("slide-lead");
+    const chrome = document.getElementById("slide-chrome");
+    const people = document.getElementById("people-slide");
+    const onPeople = step.id === "personas";
+    if (people) {
+      people.classList.toggle("is-hidden", !onPeople);
+      people.setAttribute("aria-hidden", onPeople ? "false" : "true");
+    }
+    if (chrome) chrome.classList.toggle("is-hidden", onPeople);
+    if (!onPeople && heading) {
+      heading.textContent = step.heading || step.title || "";
+      if (lead) {
+        lead.textContent = step.lead || "";
+        lead.classList.toggle("is-hidden", !step.lead);
+      }
+    }
+    if (onPeople) syncPeopleSlide();
+  }
+
+  function updateBeforeJourneyStickies(stageIdx) {
+    world.querySelectorAll(".sticky-note").forEach((el) => {
+      const si = +el.dataset.sticky;
+      const stage = D.stickies[si]?.stage;
+      const show = viewMode === "before" && stage != null && stageIdx >= stage;
+      el.style.visibility = show ? "visible" : "hidden";
+    });
+  }
+
+  function playBeforeJourneyAnimation(step, onDone) {
+    if (prefersReducedMotion()) {
+      beforeJourneyTokenStage = 7;
+      updateBeforeJourneyStickies(7);
+      syncLineTokensForStep(step, viewMode);
+      syncPersonaGauges(step);
+      if (onDone) onDone();
       return;
     }
-    const meta = stageChromeTitle(step.stage, viewMode);
-    document.getElementById("step-title").textContent = meta.primary;
-    if (meta.beforeLine) {
-      beforeEl.textContent = meta.beforeLine;
-      beforeEl.classList.remove("is-hidden");
-    } else {
-      beforeEl.textContent = "";
-      beforeEl.classList.add("is-hidden");
-    }
+    beforeJourneyPlaying = true;
+    navLock = true;
+    syncNavButtons();
+    const totalMs = 5600;
+    const t0 = performance.now();
+    const locked = getStageLockedKy();
+    const valsC = frustrationVals("c", "before");
+    const valsA = frustrationVals("a", "before");
+    const fromX = cameraXForStageFocus(0, locked.k);
+    const toX = cameraXForStageFocus(7, locked.k);
+    beforeJourneyTokenStage = 0;
+    camera.setState({ k: locked.k, y: locked.y, x: fromX });
+    syncLineTokensForStep(step, "before");
+    const tick = (now) => {
+      const t = Math.min(1, (now - t0) / totalMs);
+      const stageF = t * 7;
+      const si = Math.min(7, Math.floor(stageF + 1e-6));
+      const localT = Math.min(1, stageF - si);
+      beforeJourneyTokenStage = si;
+      const x = fromX + (toX - fromX) * t;
+      camera.setState({ k: locked.k, y: locked.y, x });
+      if (si < 7) placeLineTokensAtVals(si, valsC, valsA, si, si + 1, localT);
+      else placeLineTokensAtVals(7, valsC, valsA);
+      syncPersonaGauges(step);
+      updateBeforeJourneyStickies(si);
+      refreshLineTokenScreen();
+      if (t < 1) requestAnimationFrame(tick);
+      else {
+        beforeJourneyPlaying = false;
+        navLock = false;
+        syncNavButtons();
+        if (onDone) onDone();
+      }
+    };
+    requestAnimationFrame(tick);
   }
 
   function syncStagePanel(step) {
@@ -3025,7 +3150,11 @@
 
   function applyStepLayers(step, opts) {
     const o = opts || {};
-    const wide = step.id === "overview" || step.id === "compare";
+    const wide =
+      step.id === "overview" ||
+      step.id === "compare" ||
+      step.id === "before-intro" ||
+      step.id === "before-journey";
     const focus = step.stage != null ? step.stage : -1;
     const detailOn = focus >= 0;
     const wasStagePanel = app.classList.contains("stage-panel-open");
@@ -3033,7 +3162,11 @@
     app.classList.toggle("step-overview", step.id === "overview");
     app.classList.toggle("step-compare", step.id === "compare");
     app.classList.toggle("step-personas", step.id === "personas");
+    app.classList.toggle("step-before-wide", step.id === "before-intro" || step.id === "before-journey");
+    app.classList.toggle("step-before-journey", step.id === "before-journey");
+    app.classList.toggle("gauges-hidden", step.id === "personas");
     app.classList.toggle("step-stage-focus", detailOn);
+    syncSlideChrome(step);
 
     const colorKey = document.getElementById("fr-color-key");
     if (colorKey) {
@@ -3059,10 +3192,14 @@
       const si = +el.dataset.sticky;
       const stage = D.stickies[si]?.stage;
       let show = false;
-      if (!detailOn) {
+      if (step.id === "before-intro" && viewMode === "before") {
+        show = true;
+      } else if (step.id === "before-journey" && viewMode === "before") {
+        show = stage != null && beforeJourneyTokenStage >= stage;
+      } else if (!detailOn) {
         show = viewMode === "before" && (wide || step.id === "compare");
         if (stage === 2) show = show || (viewMode === "before" && focus >= 0 && focus !== 2);
-      } else if (viewMode === "before" && stepIndex >= 2 && stepIndex <= 9) {
+      } else if (viewMode === "before") {
         show =
           stage >= Math.max(0, focus - 2) && stage <= Math.min(STAGE_N - 1, focus + 2);
       }
@@ -3099,11 +3236,7 @@
     }
     syncQuotePins();
 
-    if (step.id === "personas") {
-      openPersonaModal(["c", "a"], step);
-    } else {
-      closePersonaModal();
-    }
+    closePersonaModal();
 
     syncJumpNavActive(stepIndex, step);
     syncLineTokensForStep(step, viewMode);
@@ -3182,12 +3315,16 @@
   }
 
   function syncJumpNavActive(stepIdx, step) {
-    document.querySelectorAll(".jump-chip, .laser-step").forEach((btn) => {
+    document.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.classList.toggle("on", +btn.dataset.index === stepIdx);
     });
     document.querySelectorAll(".laser-step").forEach((btn) => {
       const si = +btn.dataset.stage;
-      btn.classList.toggle("laser-here", step.stage != null && step.stage === si);
+      const here =
+        (step.stage != null && step.stage === si) ||
+        (si === 0 && (step.id === "before-intro" || step.id === "before-journey")) ||
+        (si >= 5 && step.id === "after-settled");
+      btn.classList.toggle("laser-here", here);
     });
   }
 
@@ -3200,16 +3337,18 @@
     html += `<div class="laser-track">`;
     D.stages.forEach((st, i) => {
       if (i > 0) html += `<span class="laser-seg" aria-hidden="true"></span>`;
-      const idx = 2 + i;
-      html += `<button type="button" class="laser-step" data-index="${idx}" data-stage="${i}" title="${esc(st.name)}">`;
+      html += `<button type="button" class="laser-step" data-stage="${i}" title="${esc(st.name)}">`;
       html += `<span class="laser-num">${i + 1}</span>`;
       html += `<span class="laser-name">${esc(laserStripLabel(i, st.name))}</span>`;
       html += `</button>`;
     });
-    html += `</div></div><div class="jump-end">${chip("Compare", 10)}</div>`;
+    html += `</div></div><div class="jump-end">${chip("Compare", 9)}</div>`;
     nav.innerHTML = html;
-    nav.querySelectorAll("[data-index]").forEach((btn) => {
+    nav.querySelectorAll(".jump-chip").forEach((btn) => {
       btn.addEventListener("click", () => goStep(+btn.dataset.index, true));
+    });
+    nav.querySelectorAll(".laser-step").forEach((btn) => {
+      btn.addEventListener("click", () => goStep(presentationIndexForLaser(+btn.dataset.stage), true));
     });
   }
 
@@ -3245,6 +3384,16 @@
       if (e.target.id === "stage-panel-changed") {
         const step = D.presentation[stepIndex];
         if (step.stage != null) openStageChangedOverlay(step.stage);
+        return;
+      }
+      const qt = e.target.closest(".panel-quote-toggle");
+      if (qt) {
+        const full = document.getElementById(qt.dataset.quoteFor);
+        if (!full) return;
+        const open = full.classList.toggle("is-hidden");
+        qt.setAttribute("aria-expanded", open ? "false" : "true");
+        qt.textContent = open ? "Read full quote" : "Hide full quote";
+        updatePanelScrollFade();
       }
     });
     document.getElementById("stage-panel-overlay-close").addEventListener("click", closeStagePanelOverlay);
@@ -3260,14 +3409,22 @@
     if (navLock && userNav) return;
     stagePanelMode = "stage";
     closeSidebar();
+    beforeJourneyPlaying = false;
     const prevStep = D.presentation[stepIndex];
     stepIndex = Math.max(0, Math.min(D.presentation.length - 1, i));
-    writeUrl(stepIndex, viewMode);
     const step = D.presentation[stepIndex];
+    if (step.preferView && viewMode !== step.preferView) {
+      viewMode = step.preferView;
+      setViewToggleUi(viewMode);
+      applyContent();
+    }
+    writeUrl(stepIndex, viewMode);
+    if (step.id === "before-journey" && !userNav) beforeJourneyTokenStage = 7;
+    if (step.id !== "before-journey") beforeJourneyTokenStage = step.stage != null ? step.stage : 0;
     camera.stop();
     navLock = true;
     syncNavButtons();
-    syncBottomBarTitle(step);
+    syncSlideChrome(step);
     document.getElementById("progress").textContent = `${stepIndex + 1} of ${D.presentation.length}`;
     const shot = tourShot(step);
     const stepAnim = userNav && !prefersReducedMotion();
@@ -3280,23 +3437,31 @@
     const pad = shot.pad == null ? viewportMargin() : shot.pad;
     const finishStep = (e) => {
       if (e < 1) return;
-      navLock = false;
-      syncNavButtons();
-      if (step.stage != null) {
-        if (layoutTo) applyStageLayoutSnapshot(layoutTo);
-        syncStageFocusLayoutComplete(step);
-        alignPersonaPinboard(step);
-        syncLineTokensForStep(step, viewMode);
-        ensureStageFocusCameraX();
-        enforcePersonaContentGap();
-        scheduleStageLabelLayout();
-      } else {
-        syncInterventionLeaders();
-        syncOverviewPersonaScale();
-        scheduleOverviewLayout();
+      const runDone = () => {
+        navLock = false;
+        syncNavButtons();
+        if (step.stage != null) {
+          if (layoutTo) applyStageLayoutSnapshot(layoutTo);
+          syncStageFocusLayoutComplete(step);
+          alignPersonaPinboard(step);
+          syncLineTokensForStep(step, viewMode);
+          ensureStageFocusCameraX();
+          enforcePersonaContentGap();
+          scheduleStageLabelLayout();
+        } else {
+          syncInterventionLeaders();
+          syncOverviewPersonaScale();
+          scheduleOverviewLayout();
+          if (step.id === "before-journey") syncLineTokensForStep(step, viewMode);
+        }
+        updatePanelScrollFade();
+        requestAnimationFrame(() => runLayoutQA(step));
+      };
+      if (step.animateBeforeJourney && stepAnim && step.id === "before-journey") {
+        playBeforeJourneyAnimation(step, runDone);
+        return;
       }
-      updatePanelScrollFade();
-      requestAnimationFrame(() => runLayoutQA(step));
+      runDone();
     };
     if (stageToStage) {
       syncStageFocusLayoutComplete(step);

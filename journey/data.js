@@ -931,55 +931,76 @@ window.JOURNEY_DATA = {
   "presentation": [
     {
       "id": "overview",
-      "title": "Eight steps in a Section 138 cheque bounce case"
+      "title": "Cheque bounce journey",
+      "heading": "Eight steps in a Section 138 case",
+      "lead": "One path from cheque bounce to judgment, for complainant and accused."
     },
     {
       "id": "personas",
-      "title": "Meet the complainant and the accused"
+      "title": "The people",
+      "heading": "Who is in this journey",
+      "lead": "Two people, pulled into the same legal path."
     },
     {
-      "id": "stage-0",
-      "title": "Cheque bounces",
-      "stage": 0
+      "id": "before-intro",
+      "title": "Before",
+      "heading": "Before: 8 steps, years of dates",
+      "lead": "The old path stacks delay on delay.",
+      "preferView": "before"
     },
     {
-      "id": "stage-1",
-      "title": "Demand notice",
-      "stage": 1
+      "id": "before-journey",
+      "title": "Before",
+      "heading": "Before: 8 steps, years of dates",
+      "lead": "Watch the stress build across every stage.",
+      "preferView": "before",
+      "animateBeforeJourney": true
     },
     {
-      "id": "stage-2",
-      "title": "15 days to pay",
-      "stage": 2
+      "id": "after-1",
+      "title": "After",
+      "heading": "Demand notice with First Step pack",
+      "lead": "Plain words and tools ride with the notice.",
+      "stage": 1,
+      "preferView": "after"
     },
     {
-      "id": "stage-3",
-      "title": "Complaint filed",
-      "stage": 3
+      "id": "after-2",
+      "title": "After",
+      "heading": "15 days to pay",
+      "lead": "Settlement Companion, QR response and cost of delay sheet.",
+      "stage": 2,
+      "preferView": "after"
     },
     {
-      "id": "stage-4",
-      "title": "Summons",
-      "stage": 4
+      "id": "after-3",
+      "title": "After",
+      "heading": "Mediator or Lok Adalat",
+      "lead": "Both sides can talk with help, if they choose.",
+      "stage": 3,
+      "preferView": "after"
     },
     {
-      "id": "stage-5",
-      "title": "Accused appears, gets bail",
-      "stage": 5
+      "id": "after-4",
+      "title": "After",
+      "heading": "Early settlement",
+      "lead": "A written deal before the case drags on.",
+      "stage": 4,
+      "preferView": "after"
     },
     {
-      "id": "stage-6",
-      "title": "Hearings and trial",
-      "stage": 6
-    },
-    {
-      "id": "stage-7",
-      "title": "Judgment or settlement",
-      "stage": 7
+      "id": "after-settled",
+      "title": "After",
+      "heading": "No longer needed if settled",
+      "lead": "Bail, hearings and judgment fall away when it ends early.",
+      "stage": 5,
+      "preferView": "after"
     },
     {
       "id": "compare",
-      "title": "Before and after on one map"
+      "title": "Compare",
+      "heading": "Before and after on one map",
+      "lead": "Solid lines are before. Dashed lines are after First Step."
     }
   ],
   "stickies": [
@@ -1000,6 +1021,7 @@ window.JOURNEY_DATA = {
   ],
   "complainant": {
     "title": "Complainant",
+    "roleLabel": "Confused complainant",
     "summary": "Seeking recovery of money tied up in a prolonged dispute.",
     "image": "assets/confused_complainant.png",
     "allies": [
@@ -1041,6 +1063,7 @@ window.JOURNEY_DATA = {
   },
   "accused": {
     "title": "Accused",
+    "roleLabel": "Uncertain accused",
     "summary": "Open to resolving the dispute but needs a workable arrangement.",
     "image": "assets/uncertain_accused.png",
     "allies": [
