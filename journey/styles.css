@@ -16,6 +16,8 @@
   --sans: "Bricolage Grotesque", system-ui, sans-serif;
   --head: Inter, system-ui, sans-serif;
   --bar-h: 58px;
+  --bottom-clear: 16px;
+  --chart-stage-h: 200px;
   --fr-green: #22b35a;
   --fr-yellow: #f7c531;
   --fr-red: #e5383b;
@@ -116,45 +118,73 @@ body::after {
 }
 
 .app.step-compare .story-main {
-  grid-template-rows: auto auto;
-  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - var(--bar-h) - var(--bottom-clear));
+  margin-bottom: var(--bottom-clear);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  align-items: stretch;
   overflow: hidden;
+  padding: 10px 22px 0;
 }
 
 .app.step-stage .story-main {
-  grid-template-rows: auto minmax(0, 1fr) auto auto 170px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - var(--bar-h) - var(--bottom-clear));
+  margin-bottom: var(--bottom-clear);
+  grid-template-rows: auto minmax(200px, 1fr) auto auto var(--chart-stage-h);
   gap: 4px;
   overflow: hidden;
   padding-top: 10px;
-  padding-bottom: 4px;
+  padding-bottom: 0;
 }
 
 .app.step-stage.has-quotes-below .story-main {
-  grid-template-rows: auto minmax(156px, 0.44fr) auto auto 170px;
-}
-
-.app.step-stage.has-quotes-below.has-intervention .story-main {
-  grid-template-rows: auto 148px auto auto 162px;
+  grid-template-rows: auto minmax(220px, 1fr) auto auto var(--chart-stage-h);
 }
 
 .app.step-stage.has-quotes-below.has-intervention .scene-row {
-  min-height: 140px;
-  max-height: 148px;
+  min-height: 248px;
 }
 
-.app.step-stage.has-quotes-below.has-intervention .story-charts {
-  height: 162px;
-  max-height: 162px;
+.app.step-stage.has-quotes-below.has-intervention .scene-track {
+  padding-top: 14px;
 }
 
-.app.step-stage.has-quotes-below.has-intervention .chart-hero {
-  grid-template-rows: auto 118px;
+.app.step-stage .story-head {
+  grid-row: 1;
 }
 
-.app.step-stage.has-quotes-below.has-intervention .fr-chart {
-  height: 118px;
-  min-height: 118px;
-  max-height: 118px;
+.app.step-stage .stage-visual {
+  grid-row: 2;
+  min-height: 0;
+}
+
+.app.step-stage .quote-below {
+  grid-row: 3;
+}
+
+.app.step-stage .intervention-banner {
+  grid-row: 4;
+}
+
+.app.step-stage .story-charts {
+  grid-row: 5;
+}
+
+.app.step-compare .story-head {
+  grid-row: 1;
+}
+
+.app.step-compare .compare-wrap {
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  align-self: stretch;
 }
 
 .app.step-stage .story-title {
@@ -214,13 +244,13 @@ body::after {
 .app.step-stage .scene-row {
   flex: 1;
   min-height: 200px;
-  max-height: 268px;
+  max-height: none;
+  height: 100%;
   overflow: hidden;
 }
 
 .app.step-stage.has-quotes-below .scene-row {
-  min-height: 168px;
-  max-height: 196px;
+  min-height: 220px;
 }
 
 .scene-row.quotes-below .story-scene {
@@ -311,6 +341,7 @@ body::after {
 .scene-track {
   position: absolute;
   inset: 0;
+  padding-top: 10px;
   z-index: 3;
   overflow: hidden;
 }
@@ -377,11 +408,13 @@ body::after {
 }
 
 .app.step-stage .actor img {
-  height: clamp(152px, 21vh, 176px);
+  height: 240px;
+  width: auto;
+  max-width: 200px;
 }
 
 .app.step-stage.has-quotes-below .actor img {
-  height: 132px;
+  height: 200px;
 }
 
 .story-scene.is-people .actor img {
@@ -402,7 +435,7 @@ body::after {
 
 .scene-props {
   position: absolute;
-  bottom: 44%;
+  bottom: 40%;
   display: flex;
   gap: 10px;
   z-index: 5;
@@ -456,7 +489,14 @@ body::after {
 }
 
 .quote-below.is-hidden {
-  display: none;
+  visibility: hidden;
+  height: 0;
+  min-height: 0;
+  max-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .scene-row.quotes-below .quote-rail {
@@ -546,19 +586,28 @@ body::after {
 }
 
 .intervention-banner {
-  padding: 8px 14px;
+  padding: 5px 12px;
   background: var(--mint);
   border: 3px solid var(--teal);
-  border-radius: 14px;
-  font-size: 17px;
+  border-radius: 12px;
+  font-size: 16px;
   font-weight: 700;
   box-shadow: var(--shadow);
   color: var(--ink);
-  line-height: 1.3;
+  line-height: 1.25;
+  align-self: stretch;
 }
 
 .intervention-banner.is-hidden {
-  display: none;
+  visibility: hidden;
+  height: 0;
+  min-height: 0;
+  max-height: 0;
+  margin: 0;
+  padding: 0;
+  border-width: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .story-charts {
@@ -566,8 +615,8 @@ body::after {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   min-height: 0;
-  height: 170px;
-  max-height: 170px;
+  height: var(--chart-stage-h);
+  max-height: var(--chart-stage-h);
   overflow: hidden;
   align-self: end;
 }
@@ -613,32 +662,33 @@ body::after {
 
 .app.step-stage .chart-hero {
   display: grid;
-  grid-template-rows: auto 126px;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
-  max-height: 170px;
   overflow: hidden;
   padding: 8px 12px 6px;
+  box-sizing: border-box;
 }
 
 .app.step-stage .chart-block {
   padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.app.step-stage .chart-hero.chart-block {
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
 }
 
 .app.step-stage .fr-chart {
   width: 100%;
-  height: 126px;
-  min-height: 126px;
-  max-height: 126px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   flex: none;
-}
-
-.app.step-stage.has-intervention .chart-hero {
-  grid-template-rows: auto 122px;
-}
-
-.app.step-stage.has-intervention .fr-chart {
-  height: 122px;
-  max-height: 122px;
 }
 
 .chart-legend-y {
@@ -650,11 +700,11 @@ body::after {
 .compare-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-height: 0;
-  overflow: visible;
-  align-self: start;
+  overflow: hidden;
   width: 100%;
+  align-self: stretch;
 }
 
 .compare-wrap.is-hidden {
@@ -662,10 +712,12 @@ body::after {
 }
 
 .compare-key {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  margin: 0;
+  margin: 0 0 2px;
+  line-height: 1.2;
   order: -1;
+  flex-shrink: 0;
 }
 
 .compare-charts {
@@ -673,20 +725,27 @@ body::after {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   width: 100%;
-  align-items: start;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
 }
 
 .app.step-compare .compare-charts .chart-block {
-  display: block;
-  height: auto;
-  padding-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: 8px 12px 6px;
+  box-sizing: border-box;
 }
 
 .compare-charts .fr-chart {
   width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 1;
-  max-height: min(40vh, 340px);
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: unset;
   display: block;
 }
 
@@ -714,7 +773,8 @@ body::after {
 
 .app.step-compare .stage-visual,
 .app.step-compare .story-charts,
-.app.step-compare .intervention-banner {
+.app.step-compare .intervention-banner,
+.app.step-compare .quote-below {
   display: none;
 }
 
