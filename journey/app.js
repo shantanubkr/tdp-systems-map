@@ -529,22 +529,30 @@
     return valueToY(band, vals[stageIdx]);
   }
 
-  const LINE_TOKEN_H = 60;
-  const LINE_TOKEN_CLEAR = 8;
+  const TOKEN_SCREEN_H = 56;
+  const TOKEN_SCREEN_W = 48;
+  const TOKEN_CLEAR = 8;
+  let tokenLayout = null;
 
-  function lineTokenBase(which, stageIdx, valsC, valsA) {
-    const x = STAGE_X[stageIdx];
+  function lineTokenDotWorld(which, stageIdx, valsC, valsA) {
+    const x = STAGE_X[stageIdx] + (which === "c" ? -10 : 10);
     const y =
       which === "c"
         ? valueToY(cBand, valsC[stageIdx])
         : valueToY(aBand, valsA[stageIdx]);
-    const offX = which === "c" ? -12 : 12;
-    const offY = which === "c" ? -LINE_TOKEN_CLEAR : LINE_TOKEN_CLEAR;
-    return { x: x + offX, y: y + offY };
+    return { x, y };
   }
 
   function ensureLineTokenLayer() {
-    const layer = document.getElementById("line-token-layer");
+    let layer = document.getElementById("line-token-layer");
+    if (!layer) {
+      const vp = document.getElementById("viewport");
+      if (!vp) return null;
+      layer = document.createElement("div");
+      layer.id = "line-token-layer";
+      layer.className = "line-token-layer is-hidden";
+      vp.appendChild(layer);
+    }
     if (!layer) return null;
     ["c", "a"].forEach((which) => {
       if (layer.querySelector(`.line-token[data-which="${which}"]`)) return;
@@ -558,87 +566,186 @@
     return layer;
   }
 
-  function syncLineTokenScreenScale() {
-    const k = Math.max(0.12, camera.getState().k);
-    const screenH = Math.min(64, Math.max(56, LINE_TOKEN_H));
-    const worldH = screenH / k;
-    document.querySelectorAll("#line-token-layer .line-token img").forEach((img) => {
-      img.style.height = `${worldH}px`;
-      img.style.maxWidth = `${worldH * 0.88}px`;
-    });
+  function worldToViewport(wx, wy) {
+    const st = camera.getState();
+    return { x: st.x + wx * st.k, y: st.y + wy * st.k };
   }
 
-  function setLineTokenTransform(which, x, y) {
+  function viewportSafeTokenBox() {
+    const vr = viewport.getBoundingClientRect();
+    const nav = document.querySelector(".jump-nav")?.getBoundingClientRect();
+    const bar = document.querySelector(".bottom-bar")?.getBoundingClientRect();
+    const top = (nav ? nav.bottom : vr.top + 64) - vr.top + TOKEN_CLEAR;
+    const bottom = (bar ? bar.top : vr.bottom - 54) - vr.top - TOKEN_CLEAR;
+    let left = MAP_EDGE_FADE_PX + TOKEN_CLEAR;
+    let right = vr.width - MAP_EDGE_FADE_PX - TOKEN_CLEAR;
+    const board = document.getElementById("persona-pinboard");
+    if (board && !board.classList.contains("is-hidden")) {
+      const br = board.getBoundingClientRect();
+      left = Math.max(left, br.right - vr.left + TOKEN_CLEAR);
+    }
+    return { left, top, right, bottom };
+  }
+
+  function tokenScreenBox(sx, sy, anchor) {
+    const w = TOKEN_SCREEN_W;
+    const h = TOKEN_SCREEN_H;
+    if (anchor === "below") {
+      return { left: sx - w / 2, top: sy, right: sx + w / 2, bottom: sy + h };
+    }
+    return { left: sx - w / 2, top: sy - h, right: sx + w / 2, bottom: sy };
+  }
+
+  function rectInflate(r, pad) {
+    return {
+      left: r.left - pad,
+      top: r.top - pad,
+      right: r.right + pad,
+      bottom: r.bottom + pad,
+    };
+  }
+
+  function collectTokenBlockers(stageIdx) {
+    const vr = viewport.getBoundingClientRect();
+    const local = (r) => ({
+      left: r.left - vr.left,
+      top: r.top - vr.top,
+      right: r.right - vr.left,
+      bottom: r.bottom - vr.top,
+    });
+    const out = [];
+    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
+    if (col) {
+      col.querySelectorAll(".intervention-callout, .stage-icons, .intervention-stack").forEach((el) => {
+        if (el.classList.contains("callout-hidden")) return;
+        const r = el.getBoundingClientRect();
+        if (r.width > 3 && r.height > 3) out.push(local(r));
+      });
+    }
+    world.querySelectorAll(".sticky-note").forEach((el) => {
+      if (getComputedStyle(el).visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < vr.top + 20 || r.top > vr.bottom - 20) return;
+      if (r.width > 3) out.push(local(r));
+    });
+    world.querySelectorAll(`#fr-layer .fr-dot[data-stage="${stageIdx}"]`).forEach((dot) => {
+      const r = dot.getBoundingClientRect();
+      if (r.width > 2) out.push(local(r));
+    });
+    return out;
+  }
+
+  function setLineTokenDom(which, sx, sy, anchor) {
     const el = document.querySelector(`#line-token-layer .line-token[data-which="${which}"]`);
     if (!el) return;
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
+    el.dataset.anchor = anchor;
+    const ty = anchor === "below" ? "0" : "-100%";
+    el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, ${ty})`;
+  }
+
+  function placeOneLineToken(which, wx, wy, stageIdx) {
+    const p = worldToViewport(wx, wy);
+    let sx = p.x;
+    let sy = p.y;
+    let anchor = which === "a" ? "below" : "above";
+    const safe = viewportSafeTokenBox();
+    let box = tokenScreenBox(sx, sy, anchor);
+    if (which === "c" && box.top < safe.top + 2) anchor = "below";
+    const blockers = collectTokenBlockers(stageIdx);
+    for (let i = 0; i < 20; i++) {
+      box = tokenScreenBox(sx, sy, anchor);
+      let dx = 0;
+      let dy = 0;
+      if (box.top < safe.top) {
+        if (which === "c" && anchor === "above") {
+          anchor = "below";
+          box = tokenScreenBox(sx, sy, anchor);
+        }
+        dy += safe.top - box.top;
+      }
+      if (box.bottom > safe.bottom) dy -= box.bottom - safe.bottom;
+      if (box.left < safe.left) dx += safe.left - box.left;
+      if (box.right > safe.right) dx -= box.right - safe.right;
+      for (const b of blockers) {
+        const hit = rectInflate(b, TOKEN_CLEAR);
+        if (!rectsOverlap(box, hit)) continue;
+        if (which === "c") {
+          if (anchor === "above") {
+            anchor = "below";
+            box = tokenScreenBox(sx, sy, anchor);
+            if (rectsOverlap(box, hit)) dy += Math.min(36, box.bottom - hit.top + TOKEN_CLEAR);
+          } else {
+            dy += Math.min(32, box.bottom - hit.top + TOKEN_CLEAR);
+          }
+          dx += hit.left > sx ? -14 : 14;
+        } else {
+          dy += Math.min(32, hit.top - box.bottom - TOKEN_CLEAR);
+          if (dy < 0) dy = Math.min(32, hit.bottom - box.top + TOKEN_CLEAR);
+          dx += hit.left > sx ? -14 : 14;
+        }
+      }
+      if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) break;
+      sx += dx;
+      sy += dy;
+    }
+    box = tokenScreenBox(sx, sy, anchor);
+    if (box.top < safe.top) sy += safe.top - box.top + 1;
+    if (box.bottom > safe.bottom) sy -= box.bottom - safe.bottom + 1;
+    setLineTokenDom(which, sx, sy, anchor);
+    return { sx, sy, anchor };
+  }
+
+  function separateLineTokens() {
+    const cEl = document.querySelector('#line-token-layer .line-token[data-which="c"]');
+    const aEl = document.querySelector('#line-token-layer .line-token[data-which="a"]');
+    if (!cEl || !aEl) return;
+    const vr = viewport.getBoundingClientRect();
+    const cr = cEl.getBoundingClientRect();
+    const ar = aEl.getBoundingClientRect();
+    const c = {
+      left: cr.left - vr.left,
+      top: cr.top - vr.top,
+      right: cr.right - vr.left,
+      bottom: cr.bottom - vr.top,
+    };
+    const a = {
+      left: ar.left - vr.left,
+      top: ar.top - vr.top,
+      right: ar.right - vr.left,
+      bottom: ar.bottom - vr.top,
+    };
+    if (!rectsOverlap(c, rectInflate(a, TOKEN_CLEAR))) return;
+    const csx = parseFloat(cEl.style.transform.match(/translate3d\(([-0-9.]+)px/)?.[1] || "0");
+    const csy = parseFloat(cEl.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
+    const asx = parseFloat(aEl.style.transform.match(/translate3d\(([-0-9.]+)px/)?.[1] || "0");
+    const asy = parseFloat(aEl.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
+    setLineTokenDom("c", csx - 16, csy - 10, cEl.dataset.anchor || "above");
+    setLineTokenDom("a", asx + 16, asy + 10, aEl.dataset.anchor || "below");
+  }
+
+  function refreshLineTokenScreen() {
+    if (!tokenLayout || !app.classList.contains("step-stage-focus")) return;
+    const { stageIdx, valsC, valsA, c, a } = tokenLayout;
+    placeOneLineToken("c", c.x, c.y, stageIdx);
+    placeOneLineToken("a", a.x, a.y, stageIdx);
+    separateLineTokens();
   }
 
   function placeLineTokensAtVals(stageIdx, valsC, valsA, blendFrom, blendTo, t) {
-    const layer = ensureLineTokenLayer();
-    if (!layer) return;
-    ["c", "a"].forEach((which) => {
-      let pos = lineTokenBase(which, stageIdx, valsC, valsA);
-      if (blendFrom != null && blendTo != null && t != null && t < 1) {
-        const a = lineTokenBase(which, blendFrom, valsC, valsA);
-        const b = lineTokenBase(which, blendTo, valsC, valsA);
-        pos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      }
-      setLineTokenTransform(which, pos.x, pos.y);
-    });
-    nudgeLineTokensFromObstacles(stageIdx);
-    syncLineTokenScreenScale();
-  }
-
-  function nudgeLineTokensFromObstacles(stageIdx) {
-    const col = world.querySelector(`.stage-col[data-stage="${stageIdx}"]`);
-    if (!col || !app.classList.contains("step-stage-focus")) return;
-    const blockers = [];
-    col.querySelectorAll(".stage-num, .stage-name, .intervention-callout, .stage-icons, .sticky-note").forEach((el) => {
-      if (el.classList.contains("callout-hidden")) return;
-      const r = el.getBoundingClientRect();
-      if (r.width > 2 && r.height > 2) blockers.push(r);
-    });
-    world.querySelectorAll("#fr-layer .fr-dot").forEach((dot) => {
-      if (+dot.dataset.stage !== stageIdx) return;
-      const r = dot.getBoundingClientRect();
-      if (r.width > 2) blockers.push(r);
-    });
-    ["c", "a"].forEach((which) => {
-      const tok = document.querySelector(`#line-token-layer .line-token[data-which="${which}"]`);
-      if (!tok) return;
-      let nudge = 0;
-      const tr = tok.getBoundingClientRect();
-      for (const b of blockers) {
-        if (rectsOverlap(tr, b)) {
-          const push = which === "c" ? -12 : 12;
-          nudge += push;
-        }
-      }
-      if (nudge !== 0) {
-        const m = tok.style.transform.match(/translate3d\(([-0-9.]+)px, ([-0-9.]+)px/);
-        if (m) {
-          const x = parseFloat(m[1]);
-          const k = Math.max(0.12, camera.getState().k);
-          const y = parseFloat(m[2]) + nudge / k;
-          setLineTokenTransform(which, x, y);
-        }
-      }
-    });
-    const cTok = document.querySelector('#line-token-layer .line-token[data-which="c"]');
-    const aTok = document.querySelector('#line-token-layer .line-token[data-which="a"]');
-    if (cTok && aTok) {
-      const cr = cTok.getBoundingClientRect();
-      const ar = aTok.getBoundingClientRect();
-      if (rectsOverlap(cr, ar)) {
-        const cx = parseFloat(cTok.style.transform.match(/translate3d\(([-0-9.]+)px/)?.[1] || "0");
-        const cy = parseFloat(cTok.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
-        const ax = parseFloat(aTok.style.transform.match(/translate3d\(([-0-9.]+)px/)?.[1] || "0");
-        const ay = parseFloat(aTok.style.transform.match(/translate3d\([-0-9.]+px, ([-0-9.]+)px/)?.[1] || "0");
-        setLineTokenTransform("c", cx - 14, cy - 10);
-        setLineTokenTransform("a", ax + 14, ay + 10);
-      }
+    ensureLineTokenLayer();
+    const pos = (which, si) => lineTokenDotWorld(which, si, valsC, valsA);
+    let c = pos("c", stageIdx);
+    let a = pos("a", stageIdx);
+    if (blendFrom != null && blendTo != null && t != null && t < 1) {
+      const c0 = pos("c", blendFrom);
+      const c1 = pos("c", blendTo);
+      const a0 = pos("a", blendFrom);
+      const a1 = pos("a", blendTo);
+      c = { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t };
+      a = { x: a0.x + (a1.x - a0.x) * t, y: a0.y + (a1.y - a0.y) * t };
     }
+    tokenLayout = { stageIdx, valsC, valsA, c, a };
+    refreshLineTokenScreen();
   }
 
   function syncLineTokensForStep(step, view, blendFrom, blendTo, t) {
@@ -647,7 +754,10 @@
     const onStage = step.stage != null;
     layer.classList.toggle("is-hidden", !onStage);
     layer.setAttribute("aria-hidden", onStage ? "false" : "true");
-    if (!onStage) return;
+    if (!onStage) {
+      tokenLayout = null;
+      return;
+    }
     const valsC = frustrationVals("c", view);
     const valsA = frustrationVals("a", view);
     placeLineTokensAtVals(step.stage, valsC, valsA, blendFrom, blendTo, t);
@@ -1979,7 +2089,6 @@
     s += `<svg class="intervention-leaders" width="${MAP_W}" height="${MAP_H}" aria-hidden="true" id="intervention-leaders"></svg>`;
     s += `<div id="stage-highlight" class="stage-highlight is-hidden"></div>`;
     s += `<div id="quote-pin-layer" class="quote-pin-layer"></div>`;
-    s += `<div id="line-token-layer" class="line-token-layer is-hidden" aria-hidden="true"></div>`;
 
     D.stickies.forEach((st, si) => {
       const sx = STAGE_X[st.stage];
@@ -2822,6 +2931,28 @@
   });
   camera.setInsetGetter(() => getCameraInsets());
 
+  (function hookCameraForTokens() {
+    const fly = camera.flyTo.bind(camera);
+    camera.flyTo = function (target, ms, tick) {
+      fly(target, ms, (e) => {
+        refreshLineTokenScreen();
+        if (tick) tick(e);
+      });
+    };
+    const flyBox = camera.flyToBox.bind(camera);
+    camera.flyToBox = function (box, pad, ms, solo, tick, options) {
+      flyBox(box, pad, ms, solo, (e) => {
+        refreshLineTokenScreen();
+        if (tick) tick(e);
+      }, options);
+    };
+    const setSt = camera.setState.bind(camera);
+    camera.setState = function (s) {
+      setSt(s);
+      refreshLineTokenScreen();
+    };
+  })();
+
   let stepIndex = 0;
   let viewMode = parseViewFromUrl();
   let navLock = false;
@@ -3038,10 +3169,10 @@
 
   function laserStripLabel(i, fullName) {
     const short = [
-      "Cheque bounce",
-      "Demand notice",
-      "15 days to pay",
-      "Complaint filed",
+      "Cheque",
+      "Notice",
+      "15 days",
+      "Complaint",
       "Summons",
       "Bail",
       "Hearings",

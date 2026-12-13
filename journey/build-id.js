@@ -1,1 +1,1 @@
-window.JOURNEY_BUILD = "laser1";
+window.JOURNEY_BUILD = "laser2";
